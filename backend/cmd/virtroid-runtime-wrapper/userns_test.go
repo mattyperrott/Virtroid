@@ -3,6 +3,7 @@
 package main
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -32,6 +33,25 @@ func TestUsernsRange(t *testing.T) {
 		write(bad)
 		if got, err := usernsRange(path); err == nil {
 			t.Errorf("%q accepted as %+v", bad, got)
+		}
+	}
+}
+
+func TestUsernsProcessMapping(t *testing.T) {
+	for _, mapping := range []idMap{
+		{HostID: 1000000, Size: 1000000},
+		{HostID: 1 << 31, Size: 1},
+		{HostID: 1, Size: 1 << 31},
+	} {
+		got, err := usernsProcessMapping(mapping)
+		if uint64(mapping.HostID) > math.MaxInt || uint64(mapping.Size) > math.MaxInt {
+			if err == nil {
+				t.Errorf("mapping %+v exceeds int range, got %+v", mapping, got)
+			}
+			continue
+		}
+		if err != nil || got.ContainerID != 0 || uint64(got.HostID) != uint64(mapping.HostID) || uint64(got.Size) != uint64(mapping.Size) {
+			t.Errorf("mapping %+v: got %+v, %v", mapping, got, err)
 		}
 	}
 }

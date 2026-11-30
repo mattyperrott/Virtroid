@@ -154,7 +154,9 @@ func (s *standIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.manifest = nil
 		}
 		s.mu.Unlock()
-		log.Printf("status %v %v", body["status"], body["connection_status"])
+		status, _ := body["status"].(string)
+		connection, _ := body["connection_status"].(string)
+		log.Printf("status %q %q", status, connection)
 		writeJSON(w, map[string]any{})
 	case r.Method == http.MethodPost && r.URL.Path == runtimePath+"logs":
 		var body struct {
@@ -165,7 +167,7 @@ func (s *standIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		s.logs = append(s.logs, line)
 		s.mu.Unlock()
-		log.Printf("runtime log %s", line)
+		log.Printf("runtime log %q", line)
 		writeJSON(w, map[string]any{})
 	case r.Method == http.MethodPost && r.URL.Path == "/test/run":
 		s.mu.Lock()
@@ -217,7 +219,7 @@ func (s *standIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		// Whatever else the node asks for (apps, notification keys) it
 		// does without.
-		log.Printf("not here: %s %s", r.Method, r.URL.Path)
+		log.Printf("not here: %q %q", r.Method, r.URL.Path)
 		http.NotFound(w, r)
 	}
 }

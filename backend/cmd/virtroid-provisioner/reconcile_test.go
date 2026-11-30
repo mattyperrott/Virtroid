@@ -420,6 +420,33 @@ func TestFailedAttestationRetiresTheVM(t *testing.T) {
 	}
 }
 
+func TestCLIUnlockKeepsSensitiveDiagnosticsPrivate(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "aleph")
+	if err := os.WriteFile(script, []byte(`#!/bin/sh
+printf '%s\n' "$*" >&2
+exit 1
+`), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	driver := cliDriver{bin: script, timeout: 10 * time.Second}
+	spec := unlockSpec{PassphraseFile: "/fake/passphrase", Secrets: map[string]string{"virtroid_node_key": "fake-private-key"}}
+	for _, test := range []struct {
+		name     string
+		itemHash string
+		want     string
+	}{
+		{"retry", hash, "aleph instance unlock failed: exit status 1"},
+		{"retire", "launch measurement mismatch", errAttestation.Error()},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			spec.ItemHash = test.itemHash
+			if err := driver.Unlock(context.Background(), spec); err == nil || err.Error() != test.want {
+				t.Fatalf("Unlock error = %v, want %q", err, test.want)
+			}
+		})
+	}
+}
+
 func TestRetiredVMIsDeletedAndItsKeyRemoved(t *testing.T) {
 	cp := &fakeControlPlane{vms: []provisionedVM{{ID: "pvm-1", Region: "snp-eu", State: "ready", Desired: "absent", ItemHash: hash, CRNHash: crnA}}}
 	aleph := &fakeAleph{instances: []alephInstance{{ItemHash: hash, Name: "virtroid-pvm-1", NodeHash: crnA}}}

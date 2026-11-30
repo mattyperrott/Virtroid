@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -438,7 +439,13 @@ func buildIdmappedOverlay(path string, l overlayLayers, ns int, uid, gid uint32)
 	return r.fd, r.err
 }
 
-func makeIdmappedOverlay(path string, l overlayLayers, ns int, uid, gid uint32) (int, error) {
+func makeIdmappedOverlay(path string, l overlayLayers, ns int, rootUID, rootGID uint32) (int, error) {
+	uid, gid := uint64(rootUID), uint64(rootGID)
+	if uid > math.MaxInt || gid > math.MaxInt {
+		return -1, fmt.Errorf("overlay uid %d or gid %d exceeds the platform's int range", uid, gid)
+	}
+	fsuid, fsgid := int(uid), int(gid)
+
 	var fds []int
 	defer func() {
 		for _, fd := range fds {
@@ -462,14 +469,14 @@ func makeIdmappedOverlay(path string, l overlayLayers, ns int, uid, gid uint32) 
 	if err := unix.Prctl(unix.PR_SET_SECUREBITS, uintptr(bits|secbitNoSetuidFixup), 0, 0, 0); err != nil {
 		return -1, fmt.Errorf("keep capabilities across the fs id change: %w", err)
 	}
-	unix.SetfsgidRetGid(int(gid))
-	unix.SetfsuidRetUid(int(uid))
+	unix.SetfsgidRetGid(fsgid)
+	unix.SetfsuidRetUid(fsuid)
 	// setfsuid(2) and setfsgid(2) only report the id they replaced: asking
 	// to set an invalid one returns the current one.
-	if cur, _ := unix.SetfsuidRetUid(-1); cur != int(uid) {
+	if cur, _ := unix.SetfsuidRetUid(-1); cur != fsuid {
 		return -1, fmt.Errorf("fs uid is %d, not %d", cur, uid)
 	}
-	if cur, _ := unix.SetfsgidRetGid(-1); cur != int(gid) {
+	if cur, _ := unix.SetfsgidRetGid(-1); cur != fsgid {
 		return -1, fmt.Errorf("fs gid is %d, not %d", cur, gid)
 	}
 

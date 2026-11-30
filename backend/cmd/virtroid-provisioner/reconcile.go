@@ -296,7 +296,7 @@ func (r *reconciler) step(ctx context.Context, vm provisionedVM, instance alephI
 		}
 		_, publicKey, err := r.nodeKey(vm.ID)
 		if errors.Is(err, errNodeKeyLost) {
-			return r.retireForLostKey(ctx, vm.ID, err)
+			return r.retireForLostKey(ctx, vm.ID)
 		}
 		if err != nil {
 			return err
@@ -314,7 +314,7 @@ func (r *reconciler) step(ctx context.Context, vm provisionedVM, instance alephI
 			return r.controlPlane.Report(ctx, vm.ID, vmReport{Failure: err.Error()})
 		}
 		if errors.Is(err, errNodeKeyLost) {
-			return r.retireForLostKey(ctx, vm.ID, err)
+			return r.retireForLostKey(ctx, vm.ID)
 		}
 		if err != nil {
 			r.noteProgress(ctx, vm.ID, "Waiting for the server to answer")
@@ -453,7 +453,7 @@ func (r *reconciler) watchBoot(ctx context.Context, vm provisionedVM) error {
 		return r.controlPlane.Report(ctx, vm.ID, vmReport{Failure: err.Error()})
 	}
 	if errors.Is(err, errNodeKeyLost) {
-		return r.retireForLostKey(ctx, vm.ID, err)
+		return r.retireForLostKey(ctx, vm.ID)
 	}
 	if err != nil {
 		return fmt.Errorf("unlock after a restart (will retry): %w", err)
@@ -706,9 +706,9 @@ func (r *reconciler) nodeKey(vmID string) (string, string, error) {
 
 // retireForLostKey retires a VM whose node key is lost, so the account gets a
 // new VM instead of waiting on one that can never be unlocked.
-func (r *reconciler) retireForLostKey(ctx context.Context, vmID string, err error) error {
-	log.Printf("provisioner: vm=%s %v; retiring it", vmID, err)
-	return r.controlPlane.Report(ctx, vmID, vmReport{Failure: err.Error()})
+func (r *reconciler) retireForLostKey(ctx context.Context, vmID string) error {
+	log.Printf("provisioner: vm=%q lost its node key; retiring it", vmID)
+	return r.controlPlane.Report(ctx, vmID, vmReport{Failure: errNodeKeyLost.Error()})
 }
 
 // legacyDataKeyPath is where VMs' disk keys were kept before each VM made

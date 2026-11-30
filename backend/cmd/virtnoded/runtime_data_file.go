@@ -64,7 +64,8 @@ func writeRuntimeDataFile(dataDir, rel string, contents []byte, mode os.FileMode
 	if err != nil {
 		return &os.PathError{Op: "create", Path: path.Join(dataDir, dir, tmp), Err: err}
 	}
-	f := os.NewFile(uintptr(fd), path.Join(dataDir, dir, tmp))
+	// The descriptor already identifies the file. Use the generated name for diagnostics.
+	f := os.NewFile(uintptr(fd), tmp)
 	err = fillFile(f, contents, mode, uid, gid)
 	if cerr := f.Close(); err == nil {
 		err = cerr

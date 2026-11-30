@@ -92,7 +92,7 @@ func (a *API) enqueueOperatorNotice(ctx context.Context, key, title string, now 
 		return
 	}
 	if len(subscriptions) == 0 {
-		log.Printf("operator notice not sent, no operator device takes notifications: %s", title)
+		log.Printf("operator notice %q not sent, no operator device takes notifications", eventID)
 		return
 	}
 	expiresAt := now.UTC().Add(notificationDeliveryTTL)

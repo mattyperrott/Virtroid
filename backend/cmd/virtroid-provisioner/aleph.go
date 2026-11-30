@@ -163,10 +163,18 @@ func (d cliDriver) Unlock(ctx context.Context, spec unlockSpec) error {
 		args = append(args, "--secret", key+"="+spec.Secrets[key])
 	}
 	_, err := d.run(ctx, "--account", args...)
-	if err != nil && isAttestationFailure(err.Error()) {
-		return fmt.Errorf("%w: %v", errAttestation, err)
+	if err == nil {
+		return nil
 	}
-	return err
+	// The CLI's diagnostics can include the passphrase path or injected secrets.
+	if isAttestationFailure(err.Error()) {
+		return errAttestation
+	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		return fmt.Errorf("aleph instance unlock failed: %v", exitErr.ProcessState)
+	}
+	return errors.New("could not run aleph instance unlock")
 }
 
 func (d cliDriver) Delete(ctx context.Context, itemHash string) error {

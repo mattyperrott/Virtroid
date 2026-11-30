@@ -12,7 +12,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -577,8 +576,8 @@ func extractApexTar(r io.Reader, dest string) (int, error) {
 		if err != nil {
 			return n, err
 		}
-		name := path.Clean(hdr.Name)
-		if hdr.Typeflag != tar.TypeReg || strings.Contains(name, "/") ||
+		name := strings.TrimPrefix(hdr.Name, "./")
+		if hdr.Typeflag != tar.TypeReg || !filepath.IsLocal(name) || strings.ContainsRune(name, '/') ||
 			!strings.HasSuffix(name, ".apex") || name == ".apex" {
 			continue
 		}

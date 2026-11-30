@@ -163,7 +163,7 @@ func (w *watcher) checkAddress(ctx context.Context, watched watchedAddress, now 
 		case err == nil:
 		case errors.Is(err, errTransferRejected):
 			w.rejected[txID+watched.Address] = true
-			log.Printf("payments: index %d: NOT CREDITED: TronGrid lists %s as %d micro-USDT to %s, but %v; check it by hand",
+			log.Printf("payments: index %d: NOT CREDITED: TronGrid lists %q as %d micro-USDT to %q, but %q; check it by hand",
 				watched.Index, txID, totals[txID], watched.Address, err)
 		default:
 			waiting = append(waiting, err)
@@ -202,7 +202,7 @@ func (w *watcher) credit(ctx context.Context, watched watchedAddress, txID strin
 		return fmt.Errorf("report %s: %w", txID, err)
 	}
 	if credited {
-		log.Printf("payments: credited %s to index %d (%d micro-USDT)", txID, watched.Index, amountMicro)
+		log.Printf("payments: credited %q to index %d (%d micro-USDT)", txID, watched.Index, amountMicro)
 	}
 	return nil
 }

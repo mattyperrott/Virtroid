@@ -556,6 +556,7 @@ func TestExtractApexTar(t *testing.T) {
 	add(&tar.Header{Name: "./", Typeflag: tar.TypeDir, Mode: 0o755}, "")
 	add(&tar.Header{Name: "./x.apex", Typeflag: tar.TypeReg}, "payload")
 	add(&tar.Header{Name: "./sub/y.apex", Typeflag: tar.TypeReg}, "nested")
+	add(&tar.Header{Name: "./sub/../alias.apex", Typeflag: tar.TypeReg}, "not a top-level entry")
 	add(&tar.Header{Name: "../z.apex", Typeflag: tar.TypeReg}, "climbs")
 	add(&tar.Header{Name: "./sub/../../v.apex", Typeflag: tar.TypeReg}, "climbs too")
 	add(&tar.Header{Name: "/etc/u.apex", Typeflag: tar.TypeReg}, "absolute")

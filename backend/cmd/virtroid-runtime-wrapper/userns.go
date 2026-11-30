@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"strconv"
@@ -100,9 +101,25 @@ func holdUserns() {
 	os.Exit(0)
 }
 
+func usernsProcessMapping(mapping idMap) (syscall.SysProcIDMap, error) {
+	hostID, size := uint64(mapping.HostID), uint64(mapping.Size)
+	if hostID > math.MaxInt || size > math.MaxInt {
+		return syscall.SysProcIDMap{}, fmt.Errorf("user namespace host ID %d or size %d exceeds the platform's int range", hostID, size)
+	}
+	return syscall.SysProcIDMap{ContainerID: 0, HostID: int(hostID), Size: int(size)}, nil
+}
+
 // usernsFd returns a handle on a user namespace with these mappings, made by
 // a short-lived child.
 func usernsFd(uidMap, gidMap idMap) (int, error) {
+	uidMapping, err := usernsProcessMapping(uidMap)
+	if err != nil {
+		return -1, fmt.Errorf("UID mapping: %w", err)
+	}
+	gidMapping, err := usernsProcessMapping(gidMap)
+	if err != nil {
+		return -1, fmt.Errorf("GID mapping: %w", err)
+	}
 	self, err := os.Executable()
 	if err != nil {
 		return -1, err
@@ -110,8 +127,8 @@ func usernsFd(uidMap, gidMap idMap) (int, error) {
 	cmd := exec.Command(self, "userns-hold")
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Cloneflags:  syscall.CLONE_NEWUSER,
-		UidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: int(uidMap.HostID), Size: int(uidMap.Size)}},
-		GidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: int(gidMap.HostID), Size: int(gidMap.Size)}},
+		UidMappings: []syscall.SysProcIDMap{uidMapping},
+		GidMappings: []syscall.SysProcIDMap{gidMapping},
 	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
