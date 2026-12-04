@@ -27,6 +27,14 @@ storage are paid from.
   amount, or a failed transaction) is logged once as `NOT CREDITED` with its
   transaction ID and left out: the two providers disagree, so look at it by
   hand. A restart looks at the last 30 days again.
+- The payments key alone could report any amount, so `virtroidd` tells the
+  operator about every deposit it credits, and credits none over
+  `PAYMENTS_MAX_DEPOSIT_USDT` (default 2000): that one is held, logged by
+  `virtroid-payments` as `HELD`, and the operator told to check the chain and
+  credit it by hand. `NOT CREDITED` deposits and `NOT SWEEPING` addresses (see
+  [Treasury](#treasury)) reach the operator the same way, once per deposit
+  and once a day per address. Operator notices go to the phones of `operator`
+  accounts.
 
 Deposits are swept into a treasury and swapped into what running Virtroid
 costs; see [Treasury](#treasury).

@@ -190,6 +190,26 @@ func TestWalletDepositsPostgresIntegration(t *testing.T) {
 			t.Fatalf("report %d = %d %s", attempt, resp.Code, resp.Body.String())
 		}
 	}
+	// Past the limit the payments key alone credits nothing: the operator decides.
+	if resp := report(payments, view.DepositAddress, config.DefaultPaymentsMaxDepositUSDT*1_000_000+1); resp.Code != http.StatusUnprocessableEntity ||
+		!strings.Contains(resp.Body.String(), "deposit_over_limit") {
+		t.Fatalf("deposit over the limit = %d %s", resp.Code, resp.Body.String())
+	}
+	alert := func(key provisionerTestKey, body string) int {
+		t.Helper()
+		resp := httptest.NewRecorder()
+		handler.ServeHTTP(resp, signedTestRequest(t, key, paymentsRequestID, http.MethodPost, "/api/v1/internal/payments/alerts", []byte(body)))
+		return resp.Code
+	}
+	if code := alert(payments, `{"key":"not-credited:x","text":"a deposit the second node contradicts"}`); code != http.StatusOK {
+		t.Fatalf("alert = %d", code)
+	}
+	if code := alert(newProvisionerTestKey(t), `{"key":"k","text":"t"}`); code != http.StatusUnauthorized {
+		t.Fatalf("alert signed with another key = %d", code)
+	}
+	if code := alert(payments, `{"key":"","text":"t"}`); code != http.StatusBadRequest {
+		t.Fatalf("alert without a key = %d", code)
+	}
 	view = openWallet()
 	if view.BalanceMicro != 25_000_000 || len(view.Deposits) != 1 || len(view.Entries) != 1 || view.Entries[0].Kind != "deposit" ||
 		view.Plan != "paid" || view.TrialLeft != 0 {

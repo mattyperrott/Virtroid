@@ -3,12 +3,15 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
+	"virtroid/backend/internal/config"
 	"virtroid/backend/internal/store"
 	"virtroid/backend/internal/tron"
 )
@@ -174,6 +177,20 @@ func (a *API) paymentsDeposit(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "deposit_address_mismatch", "the address is not this index's deposit address")
 		return
 	}
+	// The payments key alone can report any amount, so a deposit past the
+	// limit waits for the operator, who is told, instead of being credited.
+	limit := a.cfg.PaymentsMaxDepositMicro
+	if limit <= 0 {
+		limit = config.DefaultPaymentsMaxDepositUSDT * 1_000_000
+	}
+	if request.AmountMicro > limit {
+		a.enqueueOperatorNotice(r.Context(), "deposit-held:"+request.TxID,
+			fmt.Sprintf("Deposit NOT credited: %s USDT to index %d (tx %s) is over the %s USDT limit. Check it on the chain and credit it by hand.",
+				formatMicroUSDT(request.AmountMicro), request.Index, shortTxID(request.TxID), formatMicroUSDT(limit)),
+			time.Now())
+		writeAPIError(w, http.StatusUnprocessableEntity, "deposit_over_limit", "the deposit is over the limit and waits for the operator")
+		return
+	}
 	credited, err := a.store.CreditDeposit(r.Context(), store.DepositCredit{
 		TxID:        request.TxID,
 		Address:     expected,
@@ -189,5 +206,58 @@ func (a *API) paymentsDeposit(w http.ResponseWriter, r *http.Request) {
 		writeInternalAPIError(w, "deposit_credit_failed", err)
 		return
 	}
+	if credited {
+		// Every credit is told, so one the chain doesn't show stands out.
+		a.enqueueOperatorNotice(r.Context(), "deposit-credited:"+request.TxID,
+			fmt.Sprintf("Deposit credited: %s USDT to index %d (tx %s).",
+				formatMicroUSDT(request.AmountMicro), request.Index, shortTxID(request.TxID)),
+			time.Now())
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"credited": credited})
+}
+
+// paymentsAlert tells the operator what the payments service can't settle by
+// itself, such as a deposit the second node contradicts or a sweep it won't
+// pay for. The same key is one notice.
+func (a *API) paymentsAlert(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.requirePaymentsRequest(w, r); !ok {
+		return
+	}
+	var request struct {
+		Key  string `json:"key"`
+		Text string `json:"text"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid_alert", "invalid alert")
+		return
+	}
+	key, text := strings.TrimSpace(request.Key), strings.TrimSpace(request.Text)
+	if key == "" || len(key) > 200 || text == "" || len(text) > 600 || !utf8.ValidString(text) {
+		writeAPIError(w, http.StatusBadRequest, "invalid_alert", "invalid alert")
+		return
+	}
+	a.enqueueOperatorNotice(r.Context(), "payments-alert:"+key, "Payments: "+text, time.Now())
+	writeJSON(w, http.StatusOK, map[string]any{"sent": true})
+}
+
+// formatMicroUSDT writes micro-USDT as USDT, without trailing zeros.
+func formatMicroUSDT(micro int64) string {
+	sign := ""
+	if micro < 0 {
+		sign, micro = "-", -micro
+	}
+	whole, frac := micro/1_000_000, micro%1_000_000
+	if frac == 0 {
+		return fmt.Sprintf("%s%d", sign, whole)
+	}
+	return strings.TrimRight(fmt.Sprintf("%s%d.%06d", sign, whole, frac), "0")
+}
+
+func shortTxID(txID string) string {
+	if len(txID) <= 12 {
+		return txID
+	}
+	return txID[:8] + "…" + txID[len(txID)-4:]
 }

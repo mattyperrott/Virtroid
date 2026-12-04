@@ -94,6 +94,9 @@ type ServerConfig struct {
 	// TronDepositXPub leaves wallets off.
 	TronDepositXPub   string
 	PaymentsPublicKey string
+	// PaymentsMaxDepositMicro is the largest single deposit credited without
+	// the operator: a larger one is held and the operator told.
+	PaymentsMaxDepositMicro int64
 	// What paid accounts are charged, in millionths of a USDT: per hour a
 	// runtime runs, and per GiB of stored runtime data per 30 days.
 	RuntimePriceHourMicro     int64
@@ -261,6 +264,10 @@ func LoadServer() ServerConfig {
 	if err != nil || provisionerWarmSpares < 0 {
 		provisionerWarmSpares = 0
 	}
+	paymentsMaxDepositUSDT, err := parseEnvInt64("PAYMENTS_MAX_DEPOSIT_USDT", DefaultPaymentsMaxDepositUSDT)
+	if err != nil || paymentsMaxDepositUSDT <= 0 || paymentsMaxDepositUSDT > 1_000_000 {
+		paymentsMaxDepositUSDT = DefaultPaymentsMaxDepositUSDT
+	}
 	runtimeImportSpoolMaxBytes, err := parseEnvInt64("RUNTIME_IMPORT_SPOOL_MAX_BYTES", defaultRuntimeImportSpoolMaxBytes)
 	if err != nil || runtimeImportSpoolMaxBytes <= 0 {
 		runtimeImportSpoolMaxBytes = defaultRuntimeImportSpoolMaxBytes
@@ -323,6 +330,7 @@ func LoadServer() ServerConfig {
 		SiaTotalShards:                   siaTotalShards,
 		TronDepositXPub:                  strings.TrimSpace(os.Getenv("TRON_DEPOSIT_XPUB")),
 		PaymentsPublicKey:                strings.TrimSpace(os.Getenv("PAYMENTS_PUBLIC_KEY")),
+		PaymentsMaxDepositMicro:          paymentsMaxDepositUSDT * 1_000_000,
 		RuntimePriceHourMicro:            runtimePriceHourMicro,
 		StoragePriceGiBMonthMicro:        storagePriceGiBMonthMicro,
 		RuntimeVMCostHourMicro:           runtimeVMCostHourMicro,
@@ -438,6 +446,10 @@ func secretFileOrEnv(fileKey, valueKey string) string {
 	}
 	return strings.TrimSpace(string(value))
 }
+
+// DefaultPaymentsMaxDepositUSDT is the largest deposit credited without the
+// operator when PAYMENTS_MAX_DEPOSIT_USDT is unset.
+const DefaultPaymentsMaxDepositUSDT = 2000
 
 func envOrDefault(key, fallback string) string {
 	if value := os.Getenv(key); value != "" {

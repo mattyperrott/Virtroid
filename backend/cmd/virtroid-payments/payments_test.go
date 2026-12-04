@@ -159,6 +159,15 @@ type fakeControl struct {
 	addresses []watchedAddress
 	credited  map[string]int64
 	reports   int
+	alerts    map[string]string
+}
+
+func (f *fakeControl) alert(_ context.Context, key, text string) error {
+	if f.alerts == nil {
+		f.alerts = map[string]string{}
+	}
+	f.alerts[key] = text
+	return nil
 }
 
 func (f *fakeControl) watchList(context.Context) ([]watchedAddress, error) { return f.addresses, nil }
@@ -305,6 +314,9 @@ func TestWatcherCreditsADepositBehindOneItCannot(t *testing.T) {
 	if len(control.credited) != 1 {
 		t.Fatalf("credited %v", control.credited)
 	}
+	if text := control.alerts["not-credited:"+contradicted+":"+address]; !strings.Contains(text, "NOT credited") || len(control.alerts) != 1 {
+		t.Fatalf("alerts = %v, want one for the contradicted transfer", control.alerts)
+	}
 	// The next scan comes back for the unsettled transfer, though it is
 	// older than the overlap before the newest one.
 	if cursor := w.scanned[address]; cursor.After(now.Add(-5 * time.Hour)) {
@@ -357,4 +369,48 @@ func TestRequestGateSpacesRequests(t *testing.T) {
 	if elapsed := time.Since(start); elapsed < 90*time.Millisecond {
 		t.Fatalf("four requests took %s, want at least 90ms", elapsed)
 	}
+}
+
+// A deposit the control plane holds for the operator is not asked about again
+// and keeps nothing else waiting.
+func TestWatcherLeavesAHeldDepositToTheOperator(t *testing.T) {
+	wallet, err := tron.OpenWallet("abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address, _ := wallet.Address(1)
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	big, small := strings.Repeat("d", 64), strings.Repeat("e", 64)
+	control := &heldControl{fakeControl: fakeControl{credited: map[string]int64{}, addresses: []watchedAddress{{Index: 1, Address: address}}}, held: big}
+	transfers := &fakeTransfers{calls: map[string]int{}, byAddress: map[string][]usdtTransfer{address: {
+		{TxID: big, To: address, AmountMicro: 5_000_000_000, BlockTime: now.Add(-1 * time.Hour)},
+		{TxID: small, To: address, AmountMicro: 10_000_000, BlockTime: now.Add(-2 * time.Hour)},
+	}}}
+	w := newWatcher(wallet, control, transfers, verifierByTx{})
+	w.now = func() time.Time { return now }
+	for pass := 0; pass < 2; pass++ {
+		if err := w.checkAddress(context.Background(), control.addresses[0], now.Add(time.Duration(pass)*time.Minute)); err != nil {
+			t.Fatalf("pass %d: %v", pass, err)
+		}
+	}
+	if control.heldReports != 1 || control.credited[small+address] != 10_000_000 || len(control.credited) != 1 {
+		t.Fatalf("held reports %d, credited %v", control.heldReports, control.credited)
+	}
+	if len(control.alerts) != 0 {
+		t.Fatalf("alerts %v: the control plane tells the operator itself", control.alerts)
+	}
+}
+
+type heldControl struct {
+	fakeControl
+	held        string
+	heldReports int
+}
+
+func (f *heldControl) reportDeposit(ctx context.Context, report depositReport) (bool, error) {
+	if report.TxID == f.held {
+		f.heldReports++
+		return false, fmt.Errorf("%w: status=422", errDepositHeld)
+	}
+	return f.fakeControl.reportDeposit(ctx, report)
 }

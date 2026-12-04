@@ -102,6 +102,8 @@ type treasuryWallet interface {
 type treasuryControl interface {
 	watchList(ctx context.Context) ([]watchedAddress, error)
 	siaWallet(ctx context.Context) (siaWalletState, error)
+	// alert tells the operator; the same key is one notice.
+	alert(ctx context.Context, key, text string) error
 }
 
 // siaWalletState is the indexd wallet as the control plane reports it.
@@ -262,6 +264,12 @@ func (t *treasury) sweep(ctx context.Context, watched watchedAddress, treasuryAd
 		if refusal != "" {
 			t.logf("treasury: NOT SWEEPING %s USDT at %s (index %d): %s",
 				microToDecimal(balance.USDTMicro), watched.Address, watched.Index, refusal)
+			// Once a day per address, so it doesn't sit unseen in the log.
+			text := fmt.Sprintf("NOT SWEEPING %s USDT at index %d (%s): %s",
+				microToDecimal(balance.USDTMicro), watched.Index, watched.Address, refusal)
+			if err := t.control.alert(ctx, "not-sweeping:"+watched.Address+":"+now.UTC().Format("2006-01-02"), text); err != nil {
+				t.logf("treasury: alert for %s: %v", watched.Address, err)
+			}
 			return nil
 		}
 		t.plan("send %s TRX from the treasury to %s (index %d) to pay for sweeping its %s USDT",

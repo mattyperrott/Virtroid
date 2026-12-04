@@ -50,7 +50,13 @@ type depositReport struct {
 type controlPlane interface {
 	watchList(ctx context.Context) ([]watchedAddress, error)
 	reportDeposit(ctx context.Context, report depositReport) (bool, error)
+	// alert tells the operator; the same key is one notice.
+	alert(ctx context.Context, key, text string) error
 }
+
+// errDepositHeld means the control plane holds a deposit for the operator,
+// who it has told, rather than crediting it: it is over the limit.
+var errDepositHeld = errors.New("the control plane holds this deposit for the operator")
 
 type transferSource interface {
 	transfersTo(ctx context.Context, address string, since time.Time) ([]usdtTransfer, error)
@@ -165,6 +171,15 @@ func (w *watcher) checkAddress(ctx context.Context, watched watchedAddress, now 
 			w.rejected[txID+watched.Address] = true
 			log.Printf("payments: index %d: NOT CREDITED: TronGrid lists %q as %d micro-USDT to %q, but %q; check it by hand",
 				watched.Index, txID, totals[txID], watched.Address, err)
+			text := fmt.Sprintf("deposit NOT credited at index %d: TronGrid lists %s micro-USDT in tx %s, but %v. Check it by hand.",
+				watched.Index, strconv.FormatInt(totals[txID], 10), txID, errors.Unwrap(err))
+			if err := w.control.alert(ctx, "not-credited:"+txID+":"+watched.Address, text); err != nil {
+				log.Printf("payments: alert for %q: %v", txID, err)
+			}
+		case errors.Is(err, errDepositHeld):
+			w.rejected[txID+watched.Address] = true
+			log.Printf("payments: index %d: HELD: %q (%d micro-USDT) is over the control plane's limit and waits for the operator",
+				watched.Index, txID, totals[txID])
 		default:
 			waiting = append(waiting, err)
 			if at := blockTimes[txID]; retryFrom.IsZero() || at.Before(retryFrom) {
@@ -236,7 +251,15 @@ func (c httpControlPlane) do(ctx context.Context, method, path string, body []by
 		return err
 	}
 	if resp.StatusCode >= 300 {
-		return fmt.Errorf("%s %s: status=%d %s", method, path, resp.StatusCode, strings.TrimSpace(string(payload)))
+		var answer struct {
+			Code string `json:"code"`
+		}
+		_ = json.Unmarshal(payload, &answer)
+		return &controlPlaneError{
+			Status: resp.StatusCode,
+			Code:   answer.Code,
+			text:   fmt.Sprintf("%s %s: status=%d %s", method, path, resp.StatusCode, strings.TrimSpace(string(payload))),
+		}
 	}
 	if out != nil {
 		return json.Unmarshal(payload, out)
@@ -281,7 +304,31 @@ func (c httpControlPlane) reportDeposit(ctx context.Context, report depositRepor
 		Credited bool `json:"credited"`
 	}
 	if err := c.do(ctx, http.MethodPost, "/api/v1/internal/payments/deposits", body, &response); err != nil {
+		var answer *controlPlaneError
+		if errors.As(err, &answer) && answer.Code == "deposit_over_limit" {
+			return false, fmt.Errorf("%w: %v", errDepositHeld, err)
+		}
 		return false, err
 	}
 	return response.Credited, nil
 }
+
+func (c httpControlPlane) alert(ctx context.Context, key, text string) error {
+	if len(text) > 600 {
+		text = text[:597] + "..."
+	}
+	body, err := json.Marshal(map[string]string{"key": key, "text": text})
+	if err != nil {
+		return err
+	}
+	return c.do(ctx, http.MethodPost, "/api/v1/internal/payments/alerts", body, nil)
+}
+
+// controlPlaneError is the control plane's answer to a request it refused.
+type controlPlaneError struct {
+	Status int
+	Code   string
+	text   string
+}
+
+func (e *controlPlaneError) Error() string { return e.text }

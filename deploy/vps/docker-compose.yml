@@ -87,6 +87,7 @@ services:
       # USDT (TRC20) wallets (payments.md); an empty xpub leaves them off.
       TRON_DEPOSIT_XPUB: ${TRON_DEPOSIT_XPUB:-}
       PAYMENTS_PUBLIC_KEY: ${PAYMENTS_PUBLIC_KEY:-}
+      PAYMENTS_MAX_DEPOSIT_USDT: ${PAYMENTS_MAX_DEPOSIT_USDT:-2000}
       # What paid accounts are charged, in millionths of a USDT.
       RUNTIME_PRICE_PER_HOUR_MICRO: ${RUNTIME_PRICE_PER_HOUR_MICRO:-100000}
       STORAGE_PRICE_PER_GIB_MONTH_MICRO: ${STORAGE_PRICE_PER_GIB_MONTH_MICRO:-50000}

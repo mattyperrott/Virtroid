@@ -20,6 +20,15 @@ type fakeTreasuryControl struct {
 	watched []watchedAddress
 	sia     siaWalletState
 	siaErr  error
+	alerts  map[string]string
+}
+
+func (f *fakeTreasuryControl) alert(_ context.Context, key, text string) error {
+	if f.alerts == nil {
+		f.alerts = map[string]string{}
+	}
+	f.alerts[key] = text
+	return nil
 }
 
 func (f *fakeTreasuryControl) watchList(context.Context) ([]watchedAddress, error) {
@@ -532,6 +541,14 @@ func TestSweepsThatKeepFailingStopGettingFees(t *testing.T) {
 	if !h.logged("NOT SWEEPING 120.000000 USDT at "+h.deposit) || !h.logged("its last 2 fee top-ups moved no USDT") ||
 		!h.logged("The next try is after 2026-11-17 12:00 UTC") {
 		t.Fatalf("logs = %q", h.logs)
+	}
+	if len(h.control.alerts) != 1 {
+		t.Fatalf("alerts = %v, want one for the sweep it won't pay for", h.control.alerts)
+	}
+	for key, text := range h.control.alerts {
+		if !strings.HasPrefix(key, "not-sweeping:"+h.deposit+":") || !strings.Contains(text, "NOT SWEEPING 120.000000 USDT") {
+			t.Fatalf("alert %q = %q", key, text)
+		}
 	}
 
 	// A restart remembers nothing itself, and the chain still says no.
