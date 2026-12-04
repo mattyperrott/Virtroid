@@ -230,6 +230,12 @@ data class WalletSummary(
     /** trial, paid, or a plan the operator set. */
     val plan: String,
     val trialSecondsRemaining: Long,
+    /** Everything deposited, and what that must add up to for a trial to end (0 from older servers: any deposit). */
+    val depositedMicro: Long = 0L,
+    val paidDepositMinimumMicro: Long = 0L,
+    /** The runtime price is per hour of the account's own VM, which turns off this long after its last use. */
+    val runtimeVmBilled: Boolean = false,
+    val runtimeVmRetireAfterSeconds: Long = 0L,
 )
 
 data class WalletDeposit(
@@ -1878,6 +1884,10 @@ class VirtroidApi(
             storagePricePerGibMonthMicro = optLong("storage_price_per_gib_month_micro", 0L),
             plan = optString("plan", "none"),
             trialSecondsRemaining = optLong("trial_seconds_remaining", 0L),
+            depositedMicro = optLong("deposited_micro", 0L),
+            paidDepositMinimumMicro = optLong("paid_deposit_minimum_micro", 0L),
+            runtimeVmBilled = optBoolean("runtime_vm_billed", false),
+            runtimeVmRetireAfterSeconds = optLong("runtime_vm_retire_after_seconds", 0L),
             deposits = (0 until (deposits?.length() ?: 0)).map { index ->
                 val item = deposits!!.getJSONObject(index)
                 WalletDeposit(

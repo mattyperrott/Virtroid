@@ -139,21 +139,26 @@ class WalletActivity : AppCompatActivity() {
         val pricing = buildList {
             if (wallet.runtimePricePerHourMicro > 0) {
                 add(
-                    getString(
-                        R.string.wallet_pricing,
-                        formatUsdt(wallet.runtimePricePerHourMicro),
-                        formatUsdt(wallet.storagePricePerGibMonthMicro),
-                    ),
+                    if (wallet.runtimeVmBilled && wallet.runtimeVmRetireAfterSeconds > 0) {
+                        getString(
+                            R.string.wallet_pricing_server,
+                            formatUsdt(wallet.runtimePricePerHourMicro),
+                            trialMinutes(this@WalletActivity, wallet.runtimeVmRetireAfterSeconds),
+                            formatUsdt(wallet.storagePricePerGibMonthMicro),
+                        )
+                    } else {
+                        getString(
+                            R.string.wallet_pricing,
+                            formatUsdt(wallet.runtimePricePerHourMicro),
+                            formatUsdt(wallet.storagePricePerGibMonthMicro),
+                        )
+                    },
                 )
             }
             if (wallet.plan == "trial") {
-                add(
-                    if (wallet.trialSecondsRemaining > 0) {
-                        getString(R.string.wallet_trial_note, trialMinutes(this@WalletActivity, wallet.trialSecondsRemaining))
-                    } else {
-                        getString(R.string.wallet_trial_used_up)
-                    },
-                )
+                addAll(trialNotes(wallet))
+            } else if (wallet.plan == "paid" && wallet.runtimeVmBilled && wallet.runtimePricePerHourMicro > 0) {
+                add(getString(R.string.wallet_paid_balance_note))
             }
         }
         binding.walletPricingText.text = pricing.joinToString("\n\n")
@@ -171,6 +176,33 @@ class WalletActivity : AppCompatActivity() {
         }
     }
 
+    /** What the trial has left, and what ends it: the first deposit, or deposits adding up to the server's minimum. */
+    private fun trialNotes(wallet: WalletSummary): List<String> {
+        val timeLeft = trialMinutes(this, wallet.trialSecondsRemaining)
+        if (!trialNeedsMinimum(wallet.paidDepositMinimumMicro)) {
+            return listOf(
+                if (wallet.trialSecondsRemaining > 0) {
+                    getString(R.string.wallet_trial_note, timeLeft)
+                } else {
+                    getString(R.string.wallet_trial_used_up)
+                },
+            )
+        }
+        val minimum = formatUsdt(wallet.paidDepositMinimumMicro)
+        return buildList {
+            add(
+                if (wallet.trialSecondsRemaining > 0) {
+                    getString(R.string.wallet_trial_note_minimum, timeLeft, minimum)
+                } else {
+                    getString(R.string.wallet_trial_used_up_minimum, minimum)
+                },
+            )
+            if (wallet.depositedMicro > 0) {
+                add(getString(R.string.wallet_trial_deposited, formatUsdt(wallet.depositedMicro), minimum))
+            }
+        }
+    }
+
     private fun renderHistory(entries: List<WalletEntry>) {
         val container = binding.walletHistoryContainer
         container.removeAllViews()
@@ -184,7 +216,7 @@ class WalletActivity : AppCompatActivity() {
                 setPadding(0, dp(10), 0, dp(10))
             }
             val label = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            label.addView(historyText(kindLabel(entry.kind), R.color.v_text_primary))
+            label.addView(historyText(kindLabel(entry), R.color.v_text_primary))
             label.addView(historyText(formatTime(entry.createdAt), R.color.v_text_muted).apply { textSize = 12f })
             row.addView(label, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             val amount = (if (entry.amountMicro > 0) "+" else "") + formatUsdt(entry.amountMicro)
@@ -200,11 +232,11 @@ class WalletActivity : AppCompatActivity() {
             setTextColor(getColor(colorRes))
         }
 
-    private fun kindLabel(kind: String): String =
+    private fun kindLabel(entry: WalletEntry): String =
         getString(
-            when (kind) {
+            when (entry.kind) {
                 "deposit" -> R.string.wallet_kind_deposit
-                "runtime" -> R.string.wallet_kind_runtime
+                "runtime" -> if (isServerTime(entry)) R.string.wallet_kind_server else R.string.wallet_kind_runtime
                 "storage" -> R.string.wallet_kind_storage
                 else -> R.string.wallet_kind_adjustment
             },
@@ -228,6 +260,13 @@ class WalletActivity : AppCompatActivity() {
         private const val QR_SIZE_PX = 512
 
         fun createIntent(context: Context): Intent = Intent(context, WalletActivity::class.java)
+
+        /** A charge for the account's own runtime VM, rather than for a runtime's time on a shared node. */
+        internal fun isServerTime(entry: WalletEntry): Boolean =
+            entry.kind == "runtime" && entry.reference.startsWith("vm:")
+
+        /** Whether a trial ends only once deposits add up to a minimum; older servers end it on any deposit. */
+        internal fun trialNeedsMinimum(paidDepositMinimumMicro: Long): Boolean = paidDepositMinimumMicro > 1
 
         /** USDT from millionths: at least two decimals, up to six. */
         internal fun formatUsdt(micro: Long): String {
