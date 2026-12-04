@@ -282,3 +282,25 @@ func TestTrialVMSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestPaymentsMinPaidDepositDefaultsAndOverride(t *testing.T) {
+	t.Setenv("PAYMENTS_MIN_PAID_DEPOSIT_USDT", "")
+	if cfg := LoadServer(); cfg.PaymentsMinPaidDepositMicro != 10_000_000 {
+		t.Fatalf("PaymentsMinPaidDepositMicro = %d, want 10 USDT", cfg.PaymentsMinPaidDepositMicro)
+	}
+	t.Setenv("PAYMENTS_MIN_PAID_DEPOSIT_USDT", "25")
+	if cfg := LoadServer(); cfg.PaymentsMinPaidDepositMicro != 25_000_000 {
+		t.Fatalf("PaymentsMinPaidDepositMicro = %d, want 25 USDT", cfg.PaymentsMinPaidDepositMicro)
+	}
+	// 0 lets any deposit end a trial.
+	t.Setenv("PAYMENTS_MIN_PAID_DEPOSIT_USDT", "0")
+	if cfg := LoadServer(); cfg.PaymentsMinPaidDepositMicro != 0 {
+		t.Fatalf("PaymentsMinPaidDepositMicro = %d, want 0", cfg.PaymentsMinPaidDepositMicro)
+	}
+	for _, invalid := range []string{"-1", "ten", "1000001"} {
+		t.Setenv("PAYMENTS_MIN_PAID_DEPOSIT_USDT", invalid)
+		if cfg := LoadServer(); cfg.PaymentsMinPaidDepositMicro != 10_000_000 {
+			t.Fatalf("PAYMENTS_MIN_PAID_DEPOSIT_USDT=%q gives %d, want the 10 USDT default", invalid, cfg.PaymentsMinPaidDepositMicro)
+		}
+	}
+}

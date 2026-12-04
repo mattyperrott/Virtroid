@@ -112,7 +112,8 @@ const spareNodeQuietAfter = 5 * time.Minute
 
 // freeVMsSQL counts the VMs nobody is paying for: those free trials hold,
 // and those of paid accounts whose balance is under $1, which is
-// Pricing.UnfundedBelowMicro (0 counts no paid account). An account's
+// Pricing.UnfundedBelowMicro (0 counts no paid account): their balance pays
+// for less than ten minutes of the VM. An account's
 // entitlement goes with the account but its VM is paid for until it is
 // deleted, so deleting an account doesn't free the slot early.
 const freeVMsSQL = `SELECT COUNT(*) FROM provisioned_vms p
@@ -291,7 +292,7 @@ func (s *Store) EnsureAccountVM(ctx context.Context, accountID, region string, p
 	// A spare that is already running reaches the user soonest. A ready spare
 	// whose node has stopped reporting is passed over; the reconcile retires it.
 	vm, err = scanProvisionedVM(tx.QueryRowContext(ctx,
-		`UPDATE provisioned_vms SET account_id = $1::uuid, last_used_at = NOW()
+		`UPDATE provisioned_vms SET account_id = $1::uuid, last_used_at = NOW(), billed_through = NOW()
 		  WHERE id = (
 		      SELECT p.id FROM provisioned_vms p
 		       WHERE p.account_id IS NULL AND p.desired = 'present' AND p.state <> 'deleted' AND p.region = $2

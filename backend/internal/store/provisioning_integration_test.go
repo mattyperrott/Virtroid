@@ -870,14 +870,15 @@ func TestPostgresTrialVMsLeaveTheRestForPayingAccounts(t *testing.T) {
 	f.mustEnsure(f.account("operator"), mustNotAsk)
 	f.refused(third, mustNotAsk, ErrTrialVMCapacity)
 
-	// A first deposit moves the account and its VM out of the trials at once.
+	// Deposits that reach the paid minimum move the account and its VM out of
+	// the trials at once.
 	wallet, err := f.st.AccountWallet(ctx, first)
 	if err != nil {
 		t.Fatalf("open wallet: %v", err)
 	}
 	if credited, err := f.st.CreditDeposit(ctx, DepositCredit{
 		TxID: strings.ReplaceAll(uuid.NewString()+uuid.NewString(), "-", ""), Address: "T-test-" + first, Index: wallet.DepositIndex,
-		AmountMicro: 1_000_000, BlockTime: time.Now(),
+		AmountMicro: DefaultPaidDepositMinimumMicro, BlockTime: time.Now(),
 	}); err != nil || !credited {
 		t.Fatalf("credit deposit = %v, %v", credited, err)
 	}
@@ -1060,6 +1061,9 @@ func TestPostgresADepositThatCannotStartARuntimeBuysNoVMs(t *testing.T) {
 	f, _ := newTrialVMFixture(t, ctx)
 	pricing := Pricing{RuntimeHourMicro: 100_000, StorageGiBMonthMicro: 50_000}
 	f.st.SetPricing(pricing)
+	// This is about the balance a paid account holds, so any deposit makes
+	// one here (the paid minimum has its own test).
+	f.st.SetPaidDepositMinimum(0)
 	enough := pricing.MinimumStartMicro()
 	// With charging on, VMs earlier tests left with unfunded paid accounts
 	// count too.

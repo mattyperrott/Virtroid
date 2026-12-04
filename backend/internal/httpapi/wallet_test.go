@@ -110,6 +110,9 @@ func TestWalletDepositsPostgresIntegration(t *testing.T) {
 		BalanceMicro   int64                 `json:"balance_micro"`
 		Plan           string                `json:"plan"`
 		TrialLeft      int64                 `json:"trial_seconds_remaining"`
+		Deposited      int64                 `json:"deposited_micro"`
+		PaidMinimum    int64                 `json:"paid_deposit_minimum_micro"`
+		VMBilled       bool                  `json:"runtime_vm_billed"`
 		DepositAddress string                `json:"deposit_address"`
 		Deposits       []store.WalletDeposit `json:"deposits"`
 		Entries        []store.LedgerEntry   `json:"entries"`
@@ -129,7 +132,8 @@ func TestWalletDepositsPostgresIntegration(t *testing.T) {
 	}
 	view := openWallet()
 	if view.Currency != "USDT" || view.BalanceMicro != 0 || !tron.ValidAddress(view.DepositAddress) || len(view.Deposits) != 0 ||
-		view.Plan != "trial" || view.TrialLeft != 3600 {
+		view.Plan != "trial" || view.TrialLeft != 3600 || view.Deposited != 0 || view.PaidMinimum != store.DefaultPaidDepositMinimumMicro ||
+		view.VMBilled {
 		t.Fatalf("new wallet = %+v", view)
 	}
 	if again := openWallet(); again.DepositAddress != view.DepositAddress {
@@ -212,7 +216,7 @@ func TestWalletDepositsPostgresIntegration(t *testing.T) {
 	}
 	view = openWallet()
 	if view.BalanceMicro != 25_000_000 || len(view.Deposits) != 1 || len(view.Entries) != 1 || view.Entries[0].Kind != "deposit" ||
-		view.Plan != "paid" || view.TrialLeft != 0 {
+		view.Plan != "paid" || view.TrialLeft != 0 || view.Deposited != 25_000_000 {
 		t.Fatalf("wallet after the deposit = %+v", view)
 	}
 

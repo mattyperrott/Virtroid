@@ -88,7 +88,11 @@ services:
       TRON_DEPOSIT_XPUB: ${TRON_DEPOSIT_XPUB:-}
       PAYMENTS_PUBLIC_KEY: ${PAYMENTS_PUBLIC_KEY:-}
       PAYMENTS_MAX_DEPOSIT_USDT: ${PAYMENTS_MAX_DEPOSIT_USDT:-2000}
-      # What paid accounts are charged, in millionths of a USDT.
+      # Deposits must add up to this many USDT before a trial ends.
+      PAYMENTS_MIN_PAID_DEPOSIT_USDT: ${PAYMENTS_MIN_PAID_DEPOSIT_USDT:-10}
+      # What paid accounts are charged, in millionths of a USDT: the runtime
+      # price per hour of the account's own runtime VM (from when it is asked
+      # for until it is deleted), and per GiB-month of stored data.
       RUNTIME_PRICE_PER_HOUR_MICRO: ${RUNTIME_PRICE_PER_HOUR_MICRO:-100000}
       STORAGE_PRICE_PER_GIB_MONTH_MICRO: ${STORAGE_PRICE_PER_GIB_MONTH_MICRO:-50000}
       # One runtime VM's hourly Aleph cost in millionths of a US dollar, for

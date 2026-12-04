@@ -89,6 +89,9 @@ const defaultRuntimeAndroidVersion = "android-14"
 type Store struct {
 	db      *sql.DB
 	pricing Pricing
+	// paidDepositMinimumMicro is how much an account's deposits must add up
+	// to before its trial ends and it pays for use.
+	paidDepositMinimumMicro int64
 	// newAccountRegion is the runtime region new accounts start in.
 	newAccountRegion string
 	// runtimeAndroidVersion is the Android the deployed runtime VM image runs.
@@ -895,7 +898,7 @@ func New(ctx context.Context, databaseURL string) (*Store, error) {
 		return nil, err
 	}
 
-	return &Store{db: db}, nil
+	return &Store{db: db, paidDepositMinimumMicro: DefaultPaidDepositMinimumMicro}, nil
 }
 
 func (s *Store) Close() error {

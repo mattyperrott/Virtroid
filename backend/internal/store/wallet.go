@@ -16,6 +16,18 @@ const (
 	PaidStorageBytesLimit   = int64(64 << 30)
 )
 
+// DefaultPaidDepositMinimumMicro is how much a trial account's deposits must
+// add up to, 10 USDT, before the trial ends, unless SetPaidDepositMinimum
+// says otherwise.
+const DefaultPaidDepositMinimumMicro int64 = 10_000_000
+
+// SetPaidDepositMinimum sets how much, in millionths of a USDT, an account's
+// deposits must add up to before its trial ends. Below 1, any deposit ends
+// it. Call it before serving.
+func (s *Store) SetPaidDepositMinimum(micro int64) {
+	s.paidDepositMinimumMicro = max(micro, 1)
+}
+
 // ErrDepositAccountNotFound means no live account owns a deposit index.
 var ErrDepositAccountNotFound = errors.New("no account owns this deposit address")
 
@@ -28,8 +40,12 @@ type Wallet struct {
 	// operator set. A trial's running time left is in TrialSecondsLeft.
 	Plan             string
 	TrialSecondsLeft int64
-	Deposits         []WalletDeposit
-	Entries          []LedgerEntry
+	// DepositedMicro is everything the account has deposited, and
+	// PaidDepositMinimumMicro what that must reach to end a trial.
+	DepositedMicro          int64
+	PaidDepositMinimumMicro int64
+	Deposits                []WalletDeposit
+	Entries                 []LedgerEntry
 }
 
 type WalletDeposit struct {
@@ -91,6 +107,13 @@ func (s *Store) AccountWallet(ctx context.Context, accountID string) (Wallet, er
 	if wallet.Plan != "trial" {
 		wallet.TrialSecondsLeft = 0
 	}
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COALESCE(SUM(amount_micro), 0) FROM usdt_deposits WHERE account_id = $1`,
+		accountID,
+	).Scan(&wallet.DepositedMicro); err != nil {
+		return wallet, err
+	}
+	wallet.PaidDepositMinimumMicro = max(s.paidDepositMinimumMicro, 1)
 
 	rows, err := tx.QueryContext(ctx,
 		`SELECT tx_id, amount_micro, block_time, credited_at
@@ -228,9 +251,20 @@ func (s *Store) CreditDeposit(ctx context.Context, deposit DepositCredit) (bool,
 	); err != nil {
 		return false, err
 	}
-	// The first deposit ends the trial and lifts its limits: from now on the
-	// account pays for use. Charging starts now, not from when a running
-	// runtime was started.
+	// Smaller deposits are credited to the balance and add up: once they
+	// reach the minimum, the trial ends and its limits lift, and from then on
+	// the account pays for use. Charging starts now, not from when a running
+	// runtime was started or the account's VM asked for.
+	var deposited int64
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COALESCE(SUM(amount_micro), 0) FROM usdt_deposits WHERE account_id = $1`,
+		accountID,
+	).Scan(&deposited); err != nil {
+		return false, err
+	}
+	if deposited < max(s.paidDepositMinimumMicro, 1) {
+		return true, tx.Commit()
+	}
 	switched, err := tx.ExecContext(ctx,
 		`UPDATE account_entitlements
 		    SET source = 'paid',
@@ -254,6 +288,13 @@ func (s *Store) CreditDeposit(ctx context.Context, deposit DepositCredit) (bool,
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE runtimes SET billed_through = NOW()
 			  WHERE account_id = $1 AND started_at IS NOT NULL AND deleted_at IS NULL`,
+			accountID,
+		); err != nil {
+			return false, err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE provisioned_vms SET billed_through = GREATEST(billed_through, NOW())
+			  WHERE account_id = $1 AND deleted_at IS NULL`,
 			accountID,
 		); err != nil {
 			return false, err

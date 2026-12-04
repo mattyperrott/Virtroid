@@ -20,6 +20,12 @@ const RuntimeBalanceInsufficientCode = "runtime_balance_insufficient"
 
 // Pricing is what paid accounts are charged, in millionths of a USDT. Zero
 // prices leave charging off.
+//
+// RuntimeHourMicro is charged per hour of the account's own runtime VM, from
+// when it is asked for until it is deleted, since that is what it costs to
+// keep; a runtime running on that VM costs nothing more. A runtime on a node
+// that is not one of the account's own VMs is charged the same price per
+// hour it runs.
 type Pricing struct {
 	RuntimeHourMicro     int64
 	StorageGiBMonthMicro int64
@@ -31,14 +37,16 @@ func (p Pricing) Enabled() bool {
 }
 
 // MinimumStartMicro is the balance a paid account needs to start a runtime:
-// ten minutes of runtime use.
+// ten minutes of runtime or VM time.
 func (p Pricing) MinimumStartMicro() int64 {
 	return p.RuntimeHourMicro / 6
 }
 
 // UnfundedBelowMicro is the balance under which a paid account cannot start
-// a runtime. Nobody is paying for a VM such an account asks for, so it shares
-// the free trials' VMs. Zero while charging is off, when every paid account
+// a runtime. Its balance would pay for a new VM for less than ten minutes,
+// and a wipe or deletion asks for one without that check, so such an account
+// shares the free trials' VMs. MeterUsage retires the VM of an account whose
+// balance is used up. Zero while charging is off, when every paid account
 // counts as funded.
 func (p Pricing) UnfundedBelowMicro() int64 {
 	if !p.Enabled() {
@@ -55,18 +63,22 @@ func (s *Store) SetPricing(pricing Pricing) {
 // UsageResult is what one metering pass did.
 type UsageResult struct {
 	RuntimeCharges    int
+	VMCharges         int
 	StorageCharges    int
 	TrialSeconds      int64
 	StoppedRuntimeIDs []string
+	// RetiredVMIDs are VMs retired because their account's balance is used up.
+	RetiredVMIDs []string
 }
 
 // MeterUsage runs every minute. It adds the time trial accounts' runtimes ran
-// to their trial, charges paid accounts for runtime time and each day's
-// storage, and queues stops for runtimes whose trial hour or balance is used
-// up. Runtime time is counted from where the last pass stopped, and charges
-// accumulate into one ledger entry per runtime and UTC hour and one per
-// account and UTC month for storage, so passing again, or twice at once,
-// never counts anything twice.
+// to their trial, charges paid accounts for their VMs' time, the time of
+// runtimes on other nodes and each day's storage, queues stops for runtimes
+// whose trial hour or balance is used up, and retires the VMs of paid
+// accounts whose balance is used up. Time is counted from where the last pass
+// stopped, and charges accumulate into one ledger entry per runtime or VM and
+// UTC hour and one per account and UTC month for storage, so passing again,
+// or twice at once, never counts anything twice.
 func (s *Store) MeterUsage(ctx context.Context) (UsageResult, error) {
 	var result UsageResult
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -77,6 +89,9 @@ func (s *Store) MeterUsage(ctx context.Context) (UsageResult, error) {
 
 	if result.RuntimeCharges, result.TrialSeconds, err = meterRuntimeTimeTX(ctx, tx, s.pricing.RuntimeHourMicro); err != nil {
 		return result, fmt.Errorf("meter runtime time: %w", err)
+	}
+	if result.VMCharges, err = meterVMTimeTX(ctx, tx, s.pricing.RuntimeHourMicro); err != nil {
+		return result, fmt.Errorf("meter VM time: %w", err)
 	}
 	if s.pricing.Enabled() {
 		if result.StorageCharges, err = chargeStorageTX(ctx, tx, s.pricing.StorageGiBMonthMicro); err != nil {
@@ -116,18 +131,124 @@ func (s *Store) MeterUsage(ctx context.Context) (UsageResult, error) {
 			return result, fmt.Errorf("stop runtimes without balance: %w", err)
 		}
 		result.StoppedRuntimeIDs = append(result.StoppedRuntimeIDs, withoutBalance...)
+		if result.RetiredVMIDs, err = retireUnfundedVMsTX(ctx, tx); err != nil {
+			return result, fmt.Errorf("retire VMs without balance: %w", err)
+		}
 	}
 	return result, tx.Commit()
+}
+
+// retireUnfundedVMsTX retires the VMs of paid accounts whose balance is used
+// up, once nothing of the account still needs them: the stops queued above
+// first finish, saving the runtimes' data, and a wipe or deletion the account
+// asked for runs to its end (it is charged like any other VM time). A
+// runtime's snapshot stored only on the VM's own disk keeps it too, as with
+// unused VMs, since retiring it would destroy the only copy. A VM another
+// transaction holds is left for the next pass rather than waited for.
+func retireUnfundedVMsTX(ctx context.Context, tx *sql.Tx) ([]string, error) {
+	return queryStringColumnTX(ctx, tx,
+		`WITH unfunded AS (
+		     SELECT p.id FROM provisioned_vms p
+		  WHERE p.desired = 'present' AND p.account_id IS NOT NULL
+		    AND EXISTS (
+		        SELECT 1 FROM account_entitlements e
+		         WHERE e.account_id = p.account_id AND LOWER(TRIM(e.source)) = 'paid'
+		    )
+		    AND (SELECT COALESCE(SUM(l.amount_micro), 0) FROM account_ledger l WHERE l.account_id = p.account_id) <= 0
+		    AND NOT EXISTS (
+		        SELECT 1 FROM runtimes r
+		         WHERE r.deleted_at IS NULL
+		           AND (r.host_id = p.id OR r.blob_host_id = p.id
+		                OR (r.account_id = p.account_id
+		                    AND (r.desired_state IN ('running', 'deleted') OR r.wipe_requested)))
+		    )
+		    FOR UPDATE OF p SKIP LOCKED
+		 )
+		 UPDATE provisioned_vms p
+		    SET desired = 'absent', retire_reason = 'unfunded'
+		   FROM unfunded u
+		  WHERE p.id = u.id
+		  RETURNING p.id`,
+	)
+}
+
+// meterVMTimeTX charges each paid account's VMs for the time since the last
+// pass, or since the VM was asked for or handed to the account, until it is
+// deleted. A VM Aleph has not yet accepted (still requested) costs nothing
+// and isn't charged. A VM's time while its account is on a trial, or is an
+// operator's, is passed over and never charged later.
+func meterVMTimeTX(ctx context.Context, tx *sql.Tx, hourMicro int64) (int, error) {
+	rows, err := tx.QueryContext(ctx,
+		`SELECT p.id, p.account_id::text,
+		        COALESCE(LOWER(TRIM(e.source)), '') = 'paid' AND a.id IS NOT NULL AND a.deleted_at IS NULL,
+		        p.state, p.billed_through, LEAST(NOW(), COALESCE(p.deleted_at, NOW()))
+		   FROM provisioned_vms p
+		   LEFT JOIN accounts a ON a.id = p.account_id
+		   LEFT JOIN account_entitlements e ON e.account_id = p.account_id
+		  WHERE p.account_id IS NOT NULL
+		    AND (p.deleted_at IS NULL OR p.billed_through < p.deleted_at)
+		    FOR UPDATE OF p SKIP LOCKED`,
+	)
+	if err != nil {
+		return 0, err
+	}
+	type due struct {
+		vmID, accountID, state string
+		paid                   bool
+		since, until           time.Time
+	}
+	var vms []due
+	for rows.Next() {
+		var d due
+		if err := rows.Scan(&d.vmID, &d.accountID, &d.paid, &d.state, &d.since, &d.until); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		vms = append(vms, d)
+	}
+	if err := rows.Close(); err != nil {
+		return 0, err
+	}
+
+	charges := 0
+	for _, d := range vms {
+		if !d.until.After(d.since) {
+			continue
+		}
+		if d.paid && d.state != ProvisionedVMRequested {
+			for _, part := range splitByHour(d.since, d.until) {
+				amount := mulDivRound(part.duration.Microseconds(), hourMicro, time.Hour.Microseconds())
+				if amount <= 0 {
+					continue
+				}
+				reference := "vm:" + d.vmID + ":" + part.start.Format("2006-01-02T15")
+				if err := addUsageChargeTX(ctx, tx, d.accountID, "runtime", reference, amount); err != nil {
+					return charges, err
+				}
+				charges++
+			}
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE provisioned_vms SET billed_through = $2 WHERE id = $1`,
+			d.vmID, d.until,
+		); err != nil {
+			return charges, err
+		}
+	}
+	return charges, nil
 }
 
 // meterRuntimeTimeTX counts the time each running runtime of a trial or paid
 // account ran since the last pass or its start: into the trial for a trial
 // account, as a charge for a paid one. Only time the node reports the runtime
 // running counts; booting, or being down in error or on a lost node, does not.
+// A paid account's runtime on one of its provisioned VMs is not charged: the
+// VM's time is (meterVMTimeTX).
 func meterRuntimeTimeTX(ctx context.Context, tx *sql.Tx, hourMicro int64) (int, int64, error) {
 	rows, err := tx.QueryContext(ctx,
 		`SELECT r.id::text, r.account_id::text, e.source, r.status,
-		        GREATEST(COALESCE(r.billed_through, r.started_at), r.started_at), NOW()
+		        GREATEST(COALESCE(r.billed_through, r.started_at), r.started_at), NOW(),
+		        EXISTS (SELECT 1 FROM provisioned_vms p WHERE p.id = r.host_id)
 		   FROM runtimes r
 		   JOIN account_entitlements e ON e.account_id = r.account_id
 		  WHERE e.source IN ('trial', 'paid')
@@ -142,11 +263,12 @@ func meterRuntimeTimeTX(ctx context.Context, tx *sql.Tx, hourMicro int64) (int, 
 	type due struct {
 		runtimeID, accountID, source, status string
 		since, now                           time.Time
+		onVM                                 bool
 	}
 	var runtimes []due
 	for rows.Next() {
 		var d due
-		if err := rows.Scan(&d.runtimeID, &d.accountID, &d.source, &d.status, &d.since, &d.now); err != nil {
+		if err := rows.Scan(&d.runtimeID, &d.accountID, &d.source, &d.status, &d.since, &d.now, &d.onVM); err != nil {
 			rows.Close()
 			return 0, 0, err
 		}
@@ -173,6 +295,9 @@ func meterRuntimeTimeTX(ctx context.Context, tx *sql.Tx, hourMicro int64) (int, 
 				}
 				trialSeconds += seconds
 			case "paid":
+				if d.onVM {
+					break
+				}
 				for _, part := range splitByHour(d.since, d.now) {
 					amount := mulDivRound(part.duration.Microseconds(), hourMicro, time.Hour.Microseconds())
 					if amount <= 0 {

@@ -48,29 +48,41 @@ data, and cannot start again until the account deposits. Trials may hold only
 some of the runtime VMs, and the rest are kept for paying accounts; see
 [Cost](../aleph/README.md#cost).
 
-The first deposit ends the trial and lifts its limits: up to 10 runtimes,
-1,000 starts a day and 64 GiB of stored data. One runtime still runs at a
-time, as each account's VM has room for one. From then on the account's use is
-charged to its balance. Accounts the operator gave another entitlement source
-are never charged.
+Deposits that add up to `PAYMENTS_MIN_PAID_DEPOSIT_USDT` (default 10; 0 lets
+any deposit do it) end the trial and lift its limits: up to 10 runtimes, 1,000
+starts a day and 64 GiB of stored data. Smaller deposits are credited to the
+balance as usual and count toward it; the account stays on its trial until
+they reach it. One runtime still runs at a time, as each account's VM has room
+for one. From then on the account's use is charged to its balance. Accounts
+that were already paid stay paid. Accounts the operator gave another
+entitlement source are never charged.
 
-A deposit of any size ends the trial, but only a balance that can start a
-runtime gets a VM outside the trials' share: a paid account below that is held
-to the same VM limits as a trial, for wiping and deleting too (see
-[Cost](../aleph/README.md#cost)).
+Only a balance that can start a runtime gets a VM outside the trials' share: a
+paid account below that is held to the same VM limits as a trial, for wiping
+and deleting too (see [Cost](../aleph/README.md#cost)).
 
-- Runtime time: `RUNTIME_PRICE_PER_HOUR_MICRO` (millionths of a USDT, default
-  100000, i.e. 0.10 USDT) per hour a runtime is running, charged every minute
-  into one ledger entry per runtime and hour. A runtime keeps running after
-  its viewer closes for the inactivity period its owner chose (30 minutes to a
-  week) unless they stop it, and that time counts towards the trial hour and
-  is charged too.
+- VM time: the account's own runtime VM is charged
+  `RUNTIME_PRICE_PER_HOUR_MICRO` (millionths of a USDT, default 100000, i.e.
+  0.10 USDT) per hour from when it is asked for until it is deleted, which is
+  `PROVISIONER_RETIRE_AFTER` after the account last had a runtime on it. A
+  wipe or deletion that needs the VM pays for it the same way. Time before
+  Aleph accepts the VM isn't charged. A runtime running on the VM costs
+  nothing more. Charged every minute into one ledger entry (kind `runtime`,
+  reference `vm:<vm>:<hour>`) per VM and hour.
+- Runtime time: a runtime on a node that is not one of the account's own VMs
+  is charged the same price per hour it runs, into one ledger entry per
+  runtime and hour. A runtime keeps running after its viewer closes for the
+  inactivity period its owner chose (30 minutes to a week) unless they stop
+  it, and that time counts towards the trial hour (on any node) and is
+  charged too.
 - Storage: `STORAGE_PRICE_PER_GIB_MONTH_MICRO` (default 50000, i.e. 0.05 USDT)
   per GiB of stored runtime data, local or on Sia, per 30 days, charged once a
   day.
-- Starting a runtime needs ten minutes of runtime credit. When the balance
-  reaches zero, the account's runtimes are stopped. Their stored data is kept
-  and storage charges continue, so the balance can go below zero.
+- Starting a runtime needs ten minutes of credit. When the balance reaches
+  zero, the account's runtimes are stopped and, once they have saved, its VM
+  is retired (`unfunded`); a wipe or deletion it asked for finishes first, and
+  a snapshot kept only on the VM's own disk keeps it. Stored data is kept and
+  storage charges continue, so the balance can go below zero.
 
 The defaults are placeholders: set both prices in `.env` before taking
 deposits. The app's Wallet screen shows them.

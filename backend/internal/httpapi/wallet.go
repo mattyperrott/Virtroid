@@ -61,6 +61,18 @@ func (a *API) getMyWallet(w http.ResponseWriter, r *http.Request) {
 		writeInternalAPIError(w, "deposit_address_failed", err)
 		return
 	}
+	// An account on its own runtime VMs pays for the VM's time, which lasts
+	// until the VM is retired after its last use; elsewhere, runtime time.
+	policy := a.provisioningPolicy()
+	region, err := a.store.AccountProvisionedRegion(r.Context(), accountID, policy)
+	if err != nil && !errors.Is(err, store.ErrAccountNotFound) {
+		writeInternalAPIError(w, "wallet_lookup_failed", err)
+		return
+	}
+	var vmRetireAfterSeconds int64
+	if region != "" {
+		vmRetireAfterSeconds = int64(policy.RetireAfter.Seconds())
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"currency":                "USDT",
 		"network":                 "TRON",
@@ -71,9 +83,16 @@ func (a *API) getMyWallet(w http.ResponseWriter, r *http.Request) {
 		"entries":                 nonNilSlice(wallet.Entries),
 		"plan":                    wallet.Plan,
 		"trial_seconds_remaining": wallet.TrialSecondsLeft,
-		// What use costs once the account has paid.
+		// Deposits end a trial once they add up to the minimum.
+		"deposited_micro":            wallet.DepositedMicro,
+		"paid_deposit_minimum_micro": wallet.PaidDepositMinimumMicro,
+		// What use costs once the account has paid. With runtime_vm_billed
+		// the runtime price is per hour of the account's own VM, which is
+		// retired runtime_vm_retire_after_seconds after its last use.
 		"runtime_price_per_hour_micro":      a.cfg.RuntimePriceHourMicro,
 		"storage_price_per_gib_month_micro": a.cfg.StoragePriceGiBMonthMicro,
+		"runtime_vm_billed":                 region != "",
+		"runtime_vm_retire_after_seconds":   vmRetireAfterSeconds,
 	})
 }
 

@@ -846,6 +846,12 @@ ALTER TABLE provisioned_vms ADD COLUMN IF NOT EXISTS progress TEXT NOT NULL DEFA
 -- The app is told, rather than left waiting for a VM that isn't coming.
 ALTER TABLE provisioned_vms ADD COLUMN IF NOT EXISTS refusal TEXT NOT NULL DEFAULT '';
 
+-- How far the VM's time has been charged to its account. A new VM's time
+-- counts from when it was asked for, a spare's from when an account claimed
+-- it. VMs that existed before VM time was charged start from when this column
+-- was added, so nothing earlier is charged.
+ALTER TABLE provisioned_vms ADD COLUMN IF NOT EXISTS billed_through TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
 -- The provisioner's last reading of the account that pays for VMs.
 CREATE TABLE IF NOT EXISTS aleph_credit_status (
     address TEXT PRIMARY KEY,

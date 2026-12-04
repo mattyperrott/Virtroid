@@ -100,6 +100,9 @@ func TestPostgresUsageCharges(t *testing.T) {
 	}
 	near := func(got, want, tolerance int64) bool { return got >= want-tolerance && got <= want+tolerance }
 
+	// Small deposits end trials here, to keep the amounts small; the paid
+	// minimum has its own test.
+	st.SetPaidDepositMinimum(1_000_000)
 	trialAccount, trialRuntime := newRunningRuntime()
 	paidAccount, paidRuntime := newRunningRuntime()
 	trialUsed := func() int64 {

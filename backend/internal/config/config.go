@@ -97,8 +97,13 @@ type ServerConfig struct {
 	// PaymentsMaxDepositMicro is the largest single deposit credited without
 	// the operator: a larger one is held and the operator told.
 	PaymentsMaxDepositMicro int64
-	// What paid accounts are charged, in millionths of a USDT: per hour a
-	// runtime runs, and per GiB of stored runtime data per 30 days.
+	// PaymentsMinPaidDepositMicro is how much an account's deposits must add
+	// up to before its trial ends and it pays for use. Smaller deposits are
+	// credited and count toward it.
+	PaymentsMinPaidDepositMicro int64
+	// What paid accounts are charged, in millionths of a USDT: per hour of
+	// the account's runtime VM (or of a runtime running on a shared node),
+	// and per GiB of stored runtime data per 30 days.
 	RuntimePriceHourMicro     int64
 	StoragePriceGiBMonthMicro int64
 	// What one runtime VM costs per hour on Aleph, in millionths of a US
@@ -268,6 +273,10 @@ func LoadServer() ServerConfig {
 	if err != nil || paymentsMaxDepositUSDT <= 0 || paymentsMaxDepositUSDT > 1_000_000 {
 		paymentsMaxDepositUSDT = DefaultPaymentsMaxDepositUSDT
 	}
+	paymentsMinPaidDepositUSDT, err := parseEnvInt64("PAYMENTS_MIN_PAID_DEPOSIT_USDT", DefaultPaymentsMinPaidDepositUSDT)
+	if err != nil || paymentsMinPaidDepositUSDT < 0 || paymentsMinPaidDepositUSDT > 1_000_000 {
+		paymentsMinPaidDepositUSDT = DefaultPaymentsMinPaidDepositUSDT
+	}
 	runtimeImportSpoolMaxBytes, err := parseEnvInt64("RUNTIME_IMPORT_SPOOL_MAX_BYTES", defaultRuntimeImportSpoolMaxBytes)
 	if err != nil || runtimeImportSpoolMaxBytes <= 0 {
 		runtimeImportSpoolMaxBytes = defaultRuntimeImportSpoolMaxBytes
@@ -331,6 +340,7 @@ func LoadServer() ServerConfig {
 		TronDepositXPub:                  strings.TrimSpace(os.Getenv("TRON_DEPOSIT_XPUB")),
 		PaymentsPublicKey:                strings.TrimSpace(os.Getenv("PAYMENTS_PUBLIC_KEY")),
 		PaymentsMaxDepositMicro:          paymentsMaxDepositUSDT * 1_000_000,
+		PaymentsMinPaidDepositMicro:      paymentsMinPaidDepositUSDT * 1_000_000,
 		RuntimePriceHourMicro:            runtimePriceHourMicro,
 		StoragePriceGiBMonthMicro:        storagePriceGiBMonthMicro,
 		RuntimeVMCostHourMicro:           runtimeVMCostHourMicro,
@@ -450,6 +460,11 @@ func secretFileOrEnv(fileKey, valueKey string) string {
 // DefaultPaymentsMaxDepositUSDT is the largest deposit credited without the
 // operator when PAYMENTS_MAX_DEPOSIT_USDT is unset.
 const DefaultPaymentsMaxDepositUSDT = 2000
+
+// DefaultPaymentsMinPaidDepositUSDT is how much an account's deposits must add
+// up to before its trial ends when PAYMENTS_MIN_PAID_DEPOSIT_USDT is unset.
+// 0 lets any deposit end it.
+const DefaultPaymentsMinPaidDepositUSDT = 10
 
 func envOrDefault(key, fallback string) string {
 	if value := os.Getenv(key); value != "" {

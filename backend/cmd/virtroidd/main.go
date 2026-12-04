@@ -38,6 +38,7 @@ func main() {
 	}
 	// Accounts only become paid through deposits, so without wallets nothing
 	// is charged.
+	pg.SetPaidDepositMinimum(cfg.PaymentsMinPaidDepositMicro)
 	if cfg.TronDepositXPub != "" {
 		pg.SetPricing(store.Pricing{
 			RuntimeHourMicro:     cfg.RuntimePriceHourMicro,
@@ -193,7 +194,8 @@ func sessionReaperLoop(ctx context.Context, pg *store.Store, cfg config.ServerCo
 }
 
 // usageLoop meters runtime use every minute: trial time, and charges to paid
-// accounts. It stops runtimes whose trial hour or balance is used up.
+// accounts. It stops runtimes whose trial hour or balance is used up, and
+// retires the VMs of paid accounts whose balance is used up.
 func usageLoop(ctx context.Context, pg *store.Store) {
 	meter := func() {
 		runBackgroundIteration("usage metering", func() {
@@ -202,9 +204,9 @@ func usageLoop(ctx context.Context, pg *store.Store) {
 				log.Printf("usage metering failed: %v", err)
 				return
 			}
-			if result.StorageCharges > 0 || len(result.StoppedRuntimeIDs) > 0 {
-				log.Printf("usage: runtime_charges=%d storage_charges=%d trial_seconds=%d runtimes_stopped=%d",
-					result.RuntimeCharges, result.StorageCharges, result.TrialSeconds, len(result.StoppedRuntimeIDs))
+			if result.StorageCharges > 0 || len(result.StoppedRuntimeIDs) > 0 || len(result.RetiredVMIDs) > 0 {
+				log.Printf("usage: runtime_charges=%d vm_charges=%d storage_charges=%d trial_seconds=%d runtimes_stopped=%d vms_retired_unfunded=%d",
+					result.RuntimeCharges, result.VMCharges, result.StorageCharges, result.TrialSeconds, len(result.StoppedRuntimeIDs), len(result.RetiredVMIDs))
 			}
 		})
 	}
