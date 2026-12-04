@@ -22,6 +22,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.util.Size
 import android.view.Surface
 import android.view.TextureView
@@ -41,17 +42,38 @@ import java.io.File
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
-import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 
 class CameraCaptureActivity : AppCompatActivity() {
     private lateinit var binding: ScreenCameraCaptureBinding
-    private var cameraThread: HandlerThread? = null
-    private var cameraHandler: Handler? = null
-    private var cameraDevice: CameraDevice? = null
-    private var captureSession: CameraCaptureSession? = null
-    private var imageReader: ImageReader? = null
-    private var previewSurface: Surface? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /**
+     * The camera as one open left it; a new open starts a new [CameraRun].
+     * Camera callbacks keep the run they were started for, and give up
+     * quietly once [closeCamera] has closed it (the screen was left, the lock
+     * screen came up, or the preview went away) instead of calling into a
+     * closed [CameraDevice], which throws and takes the whole app down.
+     *
+     * Everything here except [closed] and [imageReader] is touched only on the
+     * main thread: the device and session callbacks are delivered there, so
+     * they cannot interleave with [closeCamera]. The camera thread only asks
+     * for sessions (see [createSession]) and reads photos from [imageReader],
+     * which is closed on that thread.
+     */
+    private class CameraRun(val thread: HandlerThread, val handler: Handler) {
+        @Volatile
+        var closed = false
+        var device: CameraDevice? = null
+        var session: CameraCaptureSession? = null
+        /** Counts sessions asked for; a session callback for an older one is stale. */
+        var sessionSerial = 0
+        var imageReader: ImageReader? = null
+        var previewSurface: Surface? = null
+    }
+
+    private var cameraRun: CameraRun? = null
+    private var resumed = false
     private var selectedCameraId: String = ""
     private var sensorOrientation: Int = 0
     private var videoSize: Size = Size(1280, 720)
@@ -61,11 +83,6 @@ class CameraCaptureActivity : AppCompatActivity() {
     private var startingVideo = false
     private var recordVideoAudio = false
     private val captureInProgress = AtomicBoolean(false)
-
-    private val cameraExecutor: Executor
-        get() = Executor { command ->
-            cameraHandler?.post(command) ?: runOnUiThread(command)
-        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,10 +101,7 @@ class CameraCaptureActivity : AppCompatActivity() {
             startVideoRecording()
             true
         }
-        binding.cameraCaptureHint.text = getString(
-            if (recordVideoAudio) R.string.session_camera_capture_hint
-            else R.string.session_camera_capture_hint_no_audio,
-        )
+        showIdleState()
         binding.cameraPreview.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
                 openCamera(texture)
@@ -106,12 +120,14 @@ class CameraCaptureActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (binding.cameraPreview.isAvailable && cameraDevice == null) {
+        resumed = true
+        if (binding.cameraPreview.isAvailable && cameraRun == null) {
             openCamera(checkNotNull(binding.cameraPreview.surfaceTexture))
         }
     }
 
     override fun onPause() {
+        resumed = false
         closeCamera()
         super.onPause()
     }
@@ -150,8 +166,16 @@ class CameraCaptureActivity : AppCompatActivity() {
         }
     }
 
+    /** True while [run] is the open camera: not closed, not replaced. Main thread. */
+    private fun isCurrent(run: CameraRun): Boolean = !run.closed && cameraRun === run
+
+    /** True while session number [serial] is the latest one [run] asked for. Main thread. */
+    private fun isCurrent(run: CameraRun, serial: Int): Boolean = isCurrent(run) && run.sessionSerial == serial
+
     private fun openCamera(texture: SurfaceTexture) {
-        if (cameraDevice != null || cameraThread != null) return
+        // The preview can become available while the screen is paused (behind
+        // the lock screen); onResume opens the camera then.
+        if (!resumed || isFinishing || cameraRun != null) return
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             finish()
             return
@@ -170,9 +194,9 @@ class CameraCaptureActivity : AppCompatActivity() {
         }
     }
 
-    private fun cameraFailed() {
+    private fun cameraFailed(message: String = getString(R.string.session_camera_unavailable)) {
         closeCamera()
-        fail(getString(R.string.session_camera_unavailable))
+        fail(message)
     }
 
     @SuppressLint("MissingPermission")
@@ -195,94 +219,147 @@ class CameraCaptureActivity : AppCompatActivity() {
         videoSize = chooseVideoSize(configuration?.getOutputSizes(MediaRecorder::class.java).orEmpty())
         texture.setDefaultBufferSize(previewSize.width, previewSize.height)
 
-        cameraThread = HandlerThread("virtroid-media-camera").also { it.start() }
-        cameraHandler = Handler(checkNotNull(cameraThread).looper)
-        imageReader = ImageReader.newInstance(photoSize.width, photoSize.height, ImageFormat.JPEG, 2).also { reader ->
-            reader.setOnImageAvailableListener({ source ->
-                val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
-                val bytes = image.use {
-                    val buffer = it.planes.first().buffer
-                    ByteArray(buffer.remaining()).also(buffer::get)
-                }
-                if (!captureInProgress.compareAndSet(true, false)) return@setOnImageAvailableListener
-                persistAndReturn(bytes)
-            }, cameraHandler)
+        val thread = HandlerThread("virtroid-media-camera").also { it.start() }
+        val run = CameraRun(thread, Handler(thread.looper))
+        cameraRun = run
+        run.imageReader = ImageReader.newInstance(photoSize.width, photoSize.height, ImageFormat.JPEG, 2).also { reader ->
+            reader.setOnImageAvailableListener({ source -> onPhotoAvailable(run, source) }, run.handler)
         }
 
         manager.openCamera(selectedCameraId, object : CameraDevice.StateCallback() {
             override fun onOpened(camera: CameraDevice) {
-                cameraDevice = camera
-                createPreviewSession(camera, texture)
+                if (!isCurrent(run)) {
+                    // Opened after the screen was left: nothing will use it.
+                    camera.close()
+                    return
+                }
+                run.device = camera
+                createPreviewSession(run, camera, texture)
             }
 
             override fun onDisconnected(camera: CameraDevice) {
                 camera.close()
-                cameraDevice = null
-                fail(getString(R.string.session_camera_unavailable))
+                if (isCurrent(run)) cameraFailed()
             }
 
             override fun onError(camera: CameraDevice, error: Int) {
                 camera.close()
-                cameraDevice = null
-                fail(getString(R.string.session_camera_unavailable))
+                if (isCurrent(run)) cameraFailed()
             }
-        }, cameraHandler)
+        }, mainHandler)
     }
 
-    private fun createPreviewSession(camera: CameraDevice, texture: SurfaceTexture) {
-        val readerSurface = imageReader?.surface ?: return
+    /**
+     * Asks [camera] for a session on the camera thread, as setting up the
+     * streams blocks for a while; [callback] runs on the main thread. If the
+     * camera was closed first, nothing happens; if asking fails while [run] is
+     * still open, [onFailure] runs on the main thread.
+     */
+    private fun createSession(
+        run: CameraRun,
+        camera: CameraDevice,
+        outputs: List<Surface>,
+        callback: CameraCaptureSession.StateCallback,
+        onFailure: () -> Unit,
+    ) {
+        val asked = run.handler.post {
+            if (run.closed) return@post
+            try {
+                camera.createCaptureSession(
+                    SessionConfiguration(
+                        SessionConfiguration.SESSION_REGULAR,
+                        outputs.map(::OutputConfiguration),
+                        mainExecutor,
+                        callback,
+                    ),
+                )
+            } catch (error: Exception) {
+                // CameraAccessException for a failed device, IllegalStateException
+                // when closeCamera got there first, IllegalArgumentException for a
+                // surface that went away with it.
+                mainHandler.post { if (isCurrent(run)) onFailure() }
+            }
+        }
+        if (!asked) onFailure()
+    }
+
+    private fun createPreviewSession(run: CameraRun, camera: CameraDevice, texture: SurfaceTexture) {
+        val readerSurface = run.imageReader?.surface ?: return
         val surface = Surface(texture)
-        previewSurface = surface
+        run.previewSurface = surface
+        val serial = ++run.sessionSerial
         val callback = object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(session: CameraCaptureSession) {
-                if (cameraDevice == null) return
-                captureSession = session
-                val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
-                    addTarget(surface)
-                    set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
-                    set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                if (!isCurrent(run, serial)) {
+                    runCatching { session.close() }
+                    return
                 }
-                session.setRepeatingRequest(request.build(), null, cameraHandler)
-                runOnUiThread {
-                    binding.cameraProgress.isVisible = false
-                    binding.cameraShutterButton.isEnabled = true
+                run.session = session
+                try {
+                    val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                        addTarget(surface)
+                        set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                        set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                    }
+                    session.setRepeatingRequest(request.build(), null, null)
+                } catch (error: CameraAccessException) {
+                    cameraFailed()
+                    return
+                } catch (error: IllegalStateException) {
+                    cameraFailed()
+                    return
                 }
+                binding.cameraProgress.isVisible = false
+                binding.cameraShutterButton.isEnabled = true
             }
 
             override fun onConfigureFailed(session: CameraCaptureSession) {
-                fail(getString(R.string.session_camera_unavailable))
+                if (isCurrent(run, serial)) cameraFailed()
             }
         }
-        camera.createCaptureSession(
-            SessionConfiguration(
-                SessionConfiguration.SESSION_REGULAR,
-                listOf(OutputConfiguration(surface), OutputConfiguration(readerSurface)),
-                cameraExecutor,
-                callback,
-            ),
-        )
+        createSession(run, camera, listOf(surface, readerSurface), callback) { cameraFailed() }
     }
 
     private fun capturePhoto() {
-        val camera = cameraDevice ?: return
-        val session = captureSession ?: return
-        val target = imageReader?.surface ?: return
+        val run = cameraRun ?: return
+        val camera = run.device ?: return
+        val session = run.session ?: return
+        val target = run.imageReader?.surface ?: return
         if (recordingVideo || startingVideo || !captureInProgress.compareAndSet(false, true)) return
 
         binding.cameraShutterButton.isEnabled = false
         binding.cameraProgress.isVisible = true
-        val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
-            addTarget(target)
-            set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
-            set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON_AUTO_FLASH)
-            set(CaptureRequest.JPEG_ORIENTATION, jpegOrientation())
+        try {
+            val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
+                addTarget(target)
+                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON_AUTO_FLASH)
+                set(CaptureRequest.JPEG_ORIENTATION, jpegOrientation())
+            }
+            session.capture(request.build(), null, null)
+        } catch (error: CameraAccessException) {
+            cameraFailed(getString(R.string.session_camera_capture_failed))
+        } catch (error: IllegalStateException) {
+            cameraFailed(getString(R.string.session_camera_capture_failed))
         }
-        session.capture(request.build(), object : CameraCaptureSession.CaptureCallback() {}, cameraHandler)
+    }
+
+    /** Camera thread. [closeCamera] closes the reader on this same thread, after this returns. */
+    private fun onPhotoAvailable(run: CameraRun, source: ImageReader) {
+        val bytes = runCatching {
+            source.acquireLatestImage()?.use { image ->
+                val buffer = image.planes.first().buffer
+                ByteArray(buffer.remaining()).also(buffer::get)
+            }
+        }.getOrNull() ?: return
+        if (run.closed || !captureInProgress.compareAndSet(true, false)) return
+        persistAndReturn(run, bytes)
     }
 
     private fun startVideoRecording() {
-        val camera = cameraDevice ?: return
-        val preview = previewSurface ?: return
+        val run = cameraRun ?: return
+        val camera = run.device ?: return
+        val preview = run.previewSurface ?: return
         if (recordingVideo || startingVideo || captureInProgress.get()) return
 
         startingVideo = true
@@ -297,51 +374,49 @@ class CameraCaptureActivity : AppCompatActivity() {
         }
         recordingOutput = output
         mediaRecorder = recorder
-
-        runCatching {
-            captureSession?.stopRepeating()
-            captureSession?.close()
-            captureSession = null
-            val recorderSurface = recorder.surface
-            camera.createCaptureSession(
-                SessionConfiguration(
-                    SessionConfiguration.SESSION_REGULAR,
-                    listOf(OutputConfiguration(preview), OutputConfiguration(recorderSurface)),
-                    cameraExecutor,
-                    object : CameraCaptureSession.StateCallback() {
-                        override fun onConfigured(session: CameraCaptureSession) {
-                            if (cameraDevice == null || !startingVideo) {
-                                session.close()
-                                return
-                            }
-                            captureSession = session
-                            runCatching {
-                                val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
-                                    addTarget(preview)
-                                    addTarget(recorderSurface)
-                                    set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
-                                    set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
-                                }
-                                session.setRepeatingRequest(request.build(), null, cameraHandler)
-                                recorder.start()
-                            }.onSuccess {
-                                recordingVideo = true
-                                startingVideo = false
-                                runOnUiThread { showRecordingState() }
-                            }.onFailure {
-                                recordingFailed()
-                            }
-                        }
-
-                        override fun onConfigureFailed(session: CameraCaptureSession) {
-                            session.close()
-                            recordingFailed()
-                        }
-                    },
-                ),
-            )
-        }.onFailure {
+        val recorderSurface = runCatching { recorder.surface }.getOrElse {
             recordingFailed()
+            return
+        }
+
+        val serial = ++run.sessionSerial
+        val callback = object : CameraCaptureSession.StateCallback() {
+            override fun onConfigured(session: CameraCaptureSession) {
+                if (!isCurrent(run, serial) || !startingVideo || mediaRecorder !== recorder) {
+                    runCatching { session.close() }
+                    return
+                }
+                run.session = session
+                try {
+                    val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
+                        addTarget(preview)
+                        addTarget(recorderSurface)
+                        set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+                        set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                    }
+                    session.setRepeatingRequest(request.build(), null, null)
+                    recorder.start()
+                } catch (error: Exception) {
+                    recordingFailed()
+                    return
+                }
+                recordingVideo = true
+                startingVideo = false
+                showRecordingState()
+            }
+
+            override fun onConfigureFailed(session: CameraCaptureSession) {
+                runCatching { session.close() }
+                if (isCurrent(run, serial) && mediaRecorder === recorder) recordingFailed()
+            }
+        }
+        run.session?.let { previous ->
+            runCatching { previous.stopRepeating() }
+            runCatching { previous.close() }
+        }
+        run.session = null
+        createSession(run, camera, listOf(preview, recorderSurface), callback) {
+            if (mediaRecorder === recorder) recordingFailed()
         }
     }
 
@@ -374,11 +449,26 @@ class CameraCaptureActivity : AppCompatActivity() {
             if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED ||
                 what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED
             ) {
-                runOnUiThread { stopVideoRecording() }
+                // Only for this recording: a later one, or none, is left alone.
+                runOnUiThread { if (mediaRecorder === recorder) stopVideoRecording() }
             }
         }
         recorder.prepare()
         return recorder
+    }
+
+    private fun showIdleState() {
+        binding.cameraProgress.isVisible = true
+        binding.cameraShutterButton.isEnabled = false
+        binding.cameraShutterButton.setImageResource(R.drawable.ic_camera)
+        binding.cameraShutterButton.setBackgroundResource(R.drawable.bg_accent_circle)
+        binding.cameraShutterButton.imageTintList = getColorStateList(R.color.virtroid_on_primary)
+        binding.cameraShutterButton.contentDescription = getString(R.string.session_camera_take_photo)
+        binding.cameraCaptureHint.text = getString(
+            if (recordVideoAudio) R.string.session_camera_capture_hint
+            else R.string.session_camera_capture_hint_no_audio,
+        )
+        binding.cameraRecordingStatus.isVisible = false
     }
 
     private fun showRecordingState() {
@@ -397,7 +487,7 @@ class CameraCaptureActivity : AppCompatActivity() {
         recordingVideo = false
         binding.cameraShutterButton.isEnabled = false
         binding.cameraProgress.isVisible = true
-        runCatching { captureSession?.stopRepeating() }
+        runCatching { cameraRun?.session?.stopRepeating() }
         val stopped = runCatching { mediaRecorder?.stop() }.isSuccess
         releaseRecorder(deleteOutput = !stopped)
         val output = recordingOutput
@@ -458,17 +548,27 @@ class CameraCaptureActivity : AppCompatActivity() {
         return (sensorOrientation + displayDegrees + 360) % 360
     }
 
-    private fun persistAndReturn(bytes: ByteArray) {
+    /** Camera thread: writes the photo there, then returns it on the main thread if [run] is still open. */
+    private fun persistAndReturn(run: CameraRun, bytes: ByteArray) {
         if (bytes.isEmpty() || bytes.size > MAX_CAPTURE_BYTES) {
-            fail(getString(R.string.session_photo_too_large))
+            failIfCurrent(run, getString(R.string.session_photo_too_large))
             return
         }
         val name = "Virtroid-" + PHOTO_TIME_FORMAT.format(Instant.now()) + ".jpg"
-        val output = File.createTempFile("virtroid-photo-", ".jpg", cacheDir)
+        val output = runCatching { File.createTempFile("virtroid-photo-", ".jpg", cacheDir) }.getOrElse {
+            failIfCurrent(run, getString(R.string.session_camera_capture_failed))
+            return
+        }
         runCatching {
             output.outputStream().use { it.write(bytes) }
         }.onSuccess {
             runOnUiThread {
+                if (!isCurrent(run)) {
+                    // Left while saving: the photo is dropped, as one taken
+                    // a moment earlier would have been.
+                    output.delete()
+                    return@runOnUiThread
+                }
                 setResult(
                     Activity.RESULT_OK,
                     Intent()
@@ -480,10 +580,11 @@ class CameraCaptureActivity : AppCompatActivity() {
             }
         }.onFailure {
             output.delete()
-            fail(getString(R.string.session_camera_capture_failed))
+            failIfCurrent(run, getString(R.string.session_camera_capture_failed))
         }
     }
 
+    /** Main thread. Safe to call at any point, and more than once. */
     private fun closeCamera() {
         captureInProgress.set(false)
         startingVideo = false
@@ -492,18 +593,26 @@ class CameraCaptureActivity : AppCompatActivity() {
             runCatching { mediaRecorder?.stop() }
         }
         releaseRecorder(deleteOutput = true)
-        runCatching { captureSession?.stopRepeating() }
-        captureSession?.close()
-        captureSession = null
-        cameraDevice?.close()
-        cameraDevice = null
-        imageReader?.close()
-        imageReader = null
-        previewSurface?.release()
-        previewSurface = null
-        cameraHandler = null
-        cameraThread?.quitSafely()
-        cameraThread = null
+        val run = cameraRun ?: return
+        cameraRun = null
+        run.closed = true
+        run.session?.let { session ->
+            runCatching { session.stopRepeating() }
+            runCatching { session.close() }
+        }
+        run.session = null
+        // A device still opening is closed by onOpened when it arrives.
+        run.device?.close()
+        run.device = null
+        run.previewSurface?.release()
+        run.previewSurface = null
+        // The reader is closed on the camera thread, after any photo it is
+        // already handing over; quitSafely still runs that close.
+        val reader = run.imageReader
+        run.imageReader = null
+        if (reader != null && !run.handler.post { reader.close() }) reader.close()
+        run.thread.quitSafely()
+        if (!isFinishing) showIdleState()
     }
 
     private fun fail(message: String) {
@@ -511,6 +620,13 @@ class CameraCaptureActivity : AppCompatActivity() {
             // This screen closes at once, so the viewer shows the message.
             setResult(RESULT_CANCELED, Intent().putExtra(EXTRA_CAPTURE_ERROR, message))
             finish()
+        }
+    }
+
+    /** From the camera thread: fails the screen only if [run] is still the open camera. */
+    private fun failIfCurrent(run: CameraRun, message: String) {
+        runOnUiThread {
+            if (isCurrent(run)) fail(message)
         }
     }
 
