@@ -144,6 +144,8 @@ func (a *API) upsertMyNotificationSubscription(w http.ResponseWriter, r *http.Re
 		writeInternalAPIError(w, "notification_subscription_update_failed", err)
 		return
 	}
+	// A stream opened with a relay key this replaced ends.
+	a.notificationHub.notify(deviceID)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "transport": "virtroid_stream"})
 }
 
@@ -157,11 +159,12 @@ func (a *API) deleteMyNotificationSubscription(w http.ResponseWriter, r *http.Re
 		writeInternalAPIError(w, "notification_subscription_delete_failed", err)
 		return
 	}
+	a.notificationHub.notify(deviceID)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (a *API) streamMyNotifications(w http.ResponseWriter, r *http.Request) {
-	accountID, deviceID, ok := a.requireSignedRelayRequest(w, r)
+	accountID, deviceID, credential, ok := a.requireSignedRelayCredential(w, r)
 	if !ok {
 		return
 	}
@@ -196,7 +199,14 @@ func (a *API) streamMyNotifications(w http.ResponseWriter, r *http.Request) {
 	// ones. Past a bound it starts over; the phone drops events it has seen.
 	sent := make(map[string]struct{})
 
-	for {
+	for first := true; ; first = false {
+		// The stream lasts only as long as what opened it would still be
+		// accepted: the device revoked, the account deleted, the
+		// subscription removed or its relay key replaced ends it, at the
+		// wake-up those send or at the next heartbeat.
+		if !first && !a.notificationStreamAuthorized(r.Context(), accountID, deviceID, credential) {
+			return
+		}
 		if len(sent) > notificationStreamSentLimit {
 			sent = make(map[string]struct{})
 		}
@@ -239,6 +249,11 @@ func (a *API) streamMyNotifications(w http.ResponseWriter, r *http.Request) {
 			flusher.Flush()
 		}
 	}
+}
+
+func (a *API) notificationStreamAuthorized(ctx context.Context, accountID, deviceID string, credential signingCredential) bool {
+	return credential.stillValid(ctx, accountID, deviceID) &&
+		a.store.NotificationSubscriptionActive(ctx, accountID, deviceID) == nil
 }
 
 func (a *API) ackMyNotificationDelivery(w http.ResponseWriter, r *http.Request) {

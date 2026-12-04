@@ -402,6 +402,10 @@ func New(cfg config.ServerConfig, st *store.Store) http.Handler {
 	api.importSpool = spool
 
 	mux := http.NewServeMux()
+	// Routes whose path wildcards name rows by uuid.
+	uuidRoute := func(pattern string, handler http.HandlerFunc) {
+		mux.HandleFunc(pattern, requireUUIDPathValues(pattern, handler))
+	}
 	mux.HandleFunc("GET /healthz", api.healthz)
 	mux.HandleFunc("GET /readyz", api.readyz)
 	mux.HandleFunc("GET /metrics", api.metrics)
@@ -424,7 +428,7 @@ func New(cfg config.ServerConfig, st *store.Store) http.Handler {
 	mux.HandleFunc("PUT /api/v1/me/storage", api.updateMyStorage)
 	mux.HandleFunc("DELETE /api/v1/me", api.deleteMyAccount)
 	mux.HandleFunc("GET /api/v1/me/devices", api.listMyDevices)
-	mux.HandleFunc("DELETE /api/v1/me/devices/{device_id}", api.revokeMyDevice)
+	uuidRoute("DELETE /api/v1/me/devices/{device_id}", api.revokeMyDevice)
 	mux.HandleFunc("PUT /api/v1/me/notification-subscription", api.upsertMyNotificationSubscription)
 	mux.HandleFunc("DELETE /api/v1/me/notification-subscription", api.deleteMyNotificationSubscription)
 	mux.HandleFunc("GET /api/v1/me/notification-stream", api.streamMyNotifications)
@@ -434,48 +438,48 @@ func New(cfg config.ServerConfig, st *store.Store) http.Handler {
 	mux.HandleFunc("POST /api/v1/me/identity/recovery", api.registerMyAccountRecovery)
 	mux.HandleFunc("POST /api/v1/me/identity/change-password", api.changeMyIdentityPassword)
 	mux.HandleFunc("POST /api/v1/me/runtimes", api.createMyRuntime)
-	mux.HandleFunc("GET /api/v1/me/runtimes/{id}", api.getMyRuntime)
-	mux.HandleFunc("GET /api/v1/me/runtimes/{id}/state", api.getMyRuntimeState)
-	mux.HandleFunc("POST /api/v1/me/runtimes/{id}/capability", api.registerMyRuntimeCapability)
-	mux.HandleFunc("PATCH /api/v1/me/runtimes/{id}", api.updateMyRuntime)
-	mux.HandleFunc("DELETE /api/v1/me/runtimes/{id}", api.deleteMyRuntime)
-	mux.HandleFunc("GET /api/v1/me/runtimes/{id}/apps", api.getMyRuntimeApps)
-	mux.HandleFunc("PUT /api/v1/me/runtimes/{id}/apps", api.updateMyRuntimeApps)
-	mux.HandleFunc("POST /api/v1/me/runtimes/{id}/delete", api.deleteMyRuntime)
-	mux.HandleFunc("POST /api/v1/me/runtimes/{id}/blob-key-lease", api.createRuntimeBlobKeyLease)
-	mux.HandleFunc("POST /api/v1/me/runtimes/{id}/start", api.startMyRuntime)
-	mux.HandleFunc("POST /api/v1/me/runtimes/{id}/stop", api.stopMyRuntime)
-	mux.HandleFunc("POST /api/v1/me/runtimes/{id}/wipe", api.wipeMyRuntime)
-	mux.HandleFunc("POST /api/v1/me/runtimes/{id}/session", api.createMyRuntimeSession)
-	mux.HandleFunc("POST /api/v1/me/runtimes/{id}/files", api.importMyRuntimeFile)
-	mux.HandleFunc("POST /api/v1/me/runtimes/{id}/photos", api.importMyRuntimePhoto)
-	mux.HandleFunc("POST /api/v1/me/runtimes/{id}/videos", api.importMyRuntimeVideo)
-	mux.HandleFunc("GET /api/v1/me/runtimes/{id}/logs", api.runtimeLogs)
+	uuidRoute("GET /api/v1/me/runtimes/{id}", api.getMyRuntime)
+	uuidRoute("GET /api/v1/me/runtimes/{id}/state", api.getMyRuntimeState)
+	uuidRoute("POST /api/v1/me/runtimes/{id}/capability", api.registerMyRuntimeCapability)
+	uuidRoute("PATCH /api/v1/me/runtimes/{id}", api.updateMyRuntime)
+	uuidRoute("DELETE /api/v1/me/runtimes/{id}", api.deleteMyRuntime)
+	uuidRoute("GET /api/v1/me/runtimes/{id}/apps", api.getMyRuntimeApps)
+	uuidRoute("PUT /api/v1/me/runtimes/{id}/apps", api.updateMyRuntimeApps)
+	uuidRoute("POST /api/v1/me/runtimes/{id}/delete", api.deleteMyRuntime)
+	uuidRoute("POST /api/v1/me/runtimes/{id}/blob-key-lease", api.createRuntimeBlobKeyLease)
+	uuidRoute("POST /api/v1/me/runtimes/{id}/start", api.startMyRuntime)
+	uuidRoute("POST /api/v1/me/runtimes/{id}/stop", api.stopMyRuntime)
+	uuidRoute("POST /api/v1/me/runtimes/{id}/wipe", api.wipeMyRuntime)
+	uuidRoute("POST /api/v1/me/runtimes/{id}/session", api.createMyRuntimeSession)
+	uuidRoute("POST /api/v1/me/runtimes/{id}/files", api.importMyRuntimeFile)
+	uuidRoute("POST /api/v1/me/runtimes/{id}/photos", api.importMyRuntimePhoto)
+	uuidRoute("POST /api/v1/me/runtimes/{id}/videos", api.importMyRuntimeVideo)
+	uuidRoute("GET /api/v1/me/runtimes/{id}/logs", api.runtimeLogs)
 	mux.HandleFunc("GET /api/v1/me/sessions/active", api.listMyActiveSessions)
-	mux.HandleFunc("GET /api/v1/me/sessions/{id}", api.getMySession)
-	mux.HandleFunc("POST /api/v1/me/sessions/{id}/relay-token", api.issueMySessionRelayToken)
-	mux.HandleFunc("POST /api/v1/me/sessions/{id}/heartbeat", api.heartbeatMySession)
-	mux.HandleFunc("POST /api/v1/me/sessions/{id}/end", api.endMySession)
-	mux.HandleFunc("POST /api/v1/me/sessions/{id}/close", api.closeMySession)
+	uuidRoute("GET /api/v1/me/sessions/{id}", api.getMySession)
+	uuidRoute("POST /api/v1/me/sessions/{id}/relay-token", api.issueMySessionRelayToken)
+	uuidRoute("POST /api/v1/me/sessions/{id}/heartbeat", api.heartbeatMySession)
+	uuidRoute("POST /api/v1/me/sessions/{id}/end", api.endMySession)
+	uuidRoute("POST /api/v1/me/sessions/{id}/close", api.closeMySession)
 
 	mux.HandleFunc("POST /api/v1/internal/hosts/heartbeat", api.hostHeartbeat)
 	mux.HandleFunc("GET /api/v1/internal/hosts/{id}/assignments", api.hostAssignments)
-	mux.HandleFunc("GET /api/v1/internal/sessions/{id}/relay", api.sessionRelayTarget)
-	mux.HandleFunc("GET /api/v1/internal/sessions/{id}/relay-route", api.sessionRelayRoute)
+	uuidRoute("GET /api/v1/internal/sessions/{id}/relay", api.sessionRelayTarget)
+	uuidRoute("GET /api/v1/internal/sessions/{id}/relay-route", api.sessionRelayRoute)
 	mux.HandleFunc("GET /api/v1/internal/provisioner/vms", api.provisionerWork)
 	mux.HandleFunc("POST /api/v1/internal/provisioner/vms/{id}/report", api.provisionerReport)
 	mux.HandleFunc("POST /api/v1/internal/provisioner/credits", api.provisionerCredits)
-	mux.HandleFunc("GET /api/v1/internal/runtimes/{id}/blob-key", api.runtimeBlobKey)
-	mux.HandleFunc("GET /api/v1/internal/runtimes/{id}/sia-credentials", api.runtimeSiaCredentials)
+	uuidRoute("GET /api/v1/internal/runtimes/{id}/blob-key", api.runtimeBlobKey)
+	uuidRoute("GET /api/v1/internal/runtimes/{id}/sia-credentials", api.runtimeSiaCredentials)
 	mux.HandleFunc("GET /api/v1/internal/payments/watch", api.paymentsWatchList)
 	mux.HandleFunc("POST /api/v1/internal/payments/deposits", api.paymentsDeposit)
 	mux.HandleFunc("POST /api/v1/internal/payments/alerts", api.paymentsAlert)
 	mux.HandleFunc("GET /api/v1/internal/payments/treasury", api.paymentsTreasury)
-	mux.HandleFunc("POST /api/v1/internal/runtimes/{id}/status", api.runtimeStatusUpdate)
-	mux.HandleFunc("POST /api/v1/internal/runtimes/{id}/logs", api.runtimeLogAppend)
-	mux.HandleFunc("PUT /api/v1/internal/runtimes/{id}/notification-agent", api.registerRuntimeNotificationAgent)
+	uuidRoute("POST /api/v1/internal/runtimes/{id}/status", api.runtimeStatusUpdate)
+	uuidRoute("POST /api/v1/internal/runtimes/{id}/logs", api.runtimeLogAppend)
+	uuidRoute("PUT /api/v1/internal/runtimes/{id}/notification-agent", api.registerRuntimeNotificationAgent)
 	mux.HandleFunc("POST /api/v1/internal/security/events", api.securityEventAppend)
-	mux.HandleFunc("POST /api/v1/runtime-notifications/{id}", api.receiveRuntimeNotification)
+	uuidRoute("POST /api/v1/runtime-notifications/{id}", api.receiveRuntimeNotification)
 
 	apiHandler := telemetry.Middleware(withRecovery(withJSON(mux)))
 	root := http.NewServeMux()
@@ -682,11 +686,17 @@ func (a *API) bootstrap(w http.ResponseWriter, r *http.Request) {
 		)
 	}
 	if err != nil {
-		if errors.Is(err, store.ErrBootstrapInviteInvalid) {
+		switch {
+		case errors.Is(err, store.ErrBootstrapInviteInvalid):
 			writeAPIError(w, http.StatusForbidden, "bootstrap_invite_invalid", "bootstrap invitation is invalid, expired, or already used")
-			return
+		case errors.Is(err, store.ErrBootstrapInvalid):
+			// Built only from fixed text, never from what the database said.
+			writeAPIError(w, http.StatusBadRequest, "bootstrap_invalid", err.Error())
+		case errors.Is(err, store.ErrBootstrapIdentityExists):
+			writeAPIError(w, http.StatusConflict, "bootstrap_identity_exists", store.ErrBootstrapIdentityExists.Error())
+		default:
+			writeInternalAPIError(w, "bootstrap_failed", err)
 		}
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
 
@@ -1012,7 +1022,11 @@ func (a *API) updateMyAppSelections(w http.ResponseWriter, r *http.Request) {
 
 	items, err := a.store.ReplaceAccountAppSelections(r.Context(), accountID, req.PackageNames)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		if errors.Is(err, store.ErrAppSelection) {
+			writeAPIError(w, http.StatusBadRequest, "app_selection_invalid", err.Error())
+			return
+		}
+		writeInternalAPIError(w, "app_selection_update_failed", err)
 		return
 	}
 
@@ -1451,6 +1465,8 @@ func (a *API) deleteMyAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Its devices' notification streams are told to look again once it's gone.
+	devices, _ := a.store.ListDevices(r.Context(), accountID)
 	if err := a.store.DeleteAccount(r.Context(), accountID); err != nil {
 		if err == store.ErrAccountNotFound {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
@@ -1460,6 +1476,9 @@ func (a *API) deleteMyAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.activeBlobKeys.clearAccount(accountID)
+	for _, device := range devices {
+		a.notificationHub.notify(device.ID)
+	}
 
 	writeJSON(w, http.StatusAccepted, map[string]any{"ok": true})
 }
@@ -1498,6 +1517,8 @@ func (a *API) revokeMyDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.activeBlobKeys.clearAccount(accountID)
+	// Its notification stream, if open, ends now rather than at its next heartbeat.
+	a.notificationHub.notify(device.ID)
 
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"device":                device,
@@ -1871,7 +1892,7 @@ func (a *API) createRuntimeBlobKeyLease(w http.ResponseWriter, r *http.Request) 
 	sealFields, err := a.blobSealFields(r.Context(), host, req.SealNonce)
 	if err != nil {
 		a.activeBlobKeys.clear(runtime.ID)
-		writeAPIError(w, http.StatusBadGateway, "blob_key_lease_seal_attestation_failed", err.Error())
+		writeSealAttestationError(w, runtime.ID, host.ID, err)
 		return
 	}
 	for key, value := range sealFields {
@@ -2150,7 +2171,7 @@ func (a *API) createMyRuntimeSession(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		a.activeBlobKeys.clear(runtimeID)
 		abortPendingSession("runtime host lookup failed")
-		writeInternalAPIError(w, "session_host_lookup_failed", err)
+		writeHostLookupError(w, "session_host_lookup_failed", err)
 		return
 	}
 
@@ -2328,7 +2349,7 @@ func (a *API) runtimeMediaTarget(w http.ResponseWriter, r *http.Request, actor r
 	}
 	host, err := a.store.GetHost(r.Context(), strings.TrimSpace(*runtime.HostID))
 	if err != nil {
-		writeInternalAPIError(w, "runtime_media_host_lookup_failed", err)
+		writeHostLookupError(w, "runtime_media_host_lookup_failed", err)
 		return store.Runtime{}, store.Host{}, false
 	}
 	if (operation == "file" || operation == "photo" || operation == "video") && !host.FileImport {
@@ -2562,7 +2583,7 @@ func (a *API) issueMySessionRelayToken(w http.ResponseWriter, r *http.Request) {
 
 	host, err := a.store.GetHost(r.Context(), *state.Runtime.HostID)
 	if err != nil {
-		writeInternalAPIError(w, "session_host_lookup_failed", err)
+		writeHostLookupError(w, "session_host_lookup_failed", err)
 		return
 	}
 	viewer, err := a.prepareViewer(
@@ -3019,7 +3040,7 @@ func (a *API) getActiveRuntimeBlobKeyHandoff(ctx context.Context, runtimeID, hos
 func (a *API) verifyActiveBlobKeyEnvelope(w http.ResponseWriter, r *http.Request, entry activeBlobKeyEntry) bool {
 	host, err := a.store.GetHost(r.Context(), entry.hostID)
 	if err != nil {
-		writeInternalAPIError(w, "blob_key_host_lookup_failed", err)
+		writeHostLookupError(w, "blob_key_host_lookup_failed", err)
 		return false
 	}
 	if err := a.verifyBlobKeyEnvelopeWithNode(r.Context(), host, entry); err != nil {
@@ -3306,17 +3327,19 @@ func (a *API) sessionRelayTarget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	target, err := a.store.ResolveSessionRelayTarget(r.Context(), r.PathValue("id"), relayToken)
+	// The token is spent only for the node hosting the session's runtime, so
+	// another node presenting it can't use it up before that node does.
+	target, err := a.store.ResolveSessionRelayTarget(r.Context(), r.PathValue("id"), relayToken, node.id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
+			if hostID, routeErr := a.store.SessionRelayHost(r.Context(), r.PathValue("id"), relayToken); routeErr == nil && hostID != node.id {
+				writeJSON(w, http.StatusForbidden, map[string]any{"error": "signed node does not match relay target host"})
+				return
+			}
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "relay target not found"})
 			return
 		}
 		writeInternalAPIError(w, "session_relay_target_failed", err)
-		return
-	}
-	if target.HostID != node.id {
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": "signed node does not match relay target host"})
 		return
 	}
 
@@ -3591,15 +3614,39 @@ func (a *API) requireSignedDeviceRequest(w http.ResponseWriter, r *http.Request)
 // with its subscription: the device key works only while the phone is
 // unlocked, and the relay has to reconnect while it is locked.
 func (a *API) requireSignedRelayRequest(w http.ResponseWriter, r *http.Request) (string, string, bool) {
+	accountID, deviceID, _, ok := a.requireSignedRelayCredential(w, r)
+	return accountID, deviceID, ok
+}
+
+// signingCredential is the key a request was verified with and the lookup
+// that found it, so a long-lived request can tell when it no longer would be.
+type signingCredential struct {
+	lookup    func(ctx context.Context, accountID, deviceID string) (string, error)
+	publicKey string
+}
+
+// stillValid reports whether the lookup would still find the same key: not
+// once the device is revoked, the account deleted, or the key replaced.
+func (c signingCredential) stillValid(ctx context.Context, accountID, deviceID string) bool {
+	publicKey, err := c.lookup(ctx, accountID, deviceID)
+	return err == nil && strings.TrimSpace(publicKey) == c.publicKey
+}
+
+func (a *API) requireSignedRelayCredential(w http.ResponseWriter, r *http.Request) (string, string, signingCredential, bool) {
+	var lookup func(ctx context.Context, accountID, deviceID string) (string, error)
+	signatureContext := deviceSignatureContext
 	switch strings.TrimSpace(r.Header.Get("X-Virtroid-Signing-Key")) {
 	case "":
-		return a.requireSignedDeviceRequest(w, r)
+		lookup = a.store.DevicePublicKey
 	case notificationRelaySigningKey:
-		return a.requireSignedRequest(w, r, a.store.NotificationRelayPublicKey, relaySignatureContext)
+		lookup = a.store.NotificationRelayPublicKey
+		signatureContext = relaySignatureContext
 	default:
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unknown signing key"})
-		return "", "", false
+		return "", "", signingCredential{}, false
 	}
+	accountID, deviceID, publicKey, ok := a.requireSignedRequestKey(w, r, lookup, signatureContext)
+	return accountID, deviceID, signingCredential{lookup: lookup, publicKey: publicKey}, ok
 }
 
 func (a *API) requireSignedRequest(
@@ -3608,6 +3655,18 @@ func (a *API) requireSignedRequest(
 	lookupPublicKey func(ctx context.Context, accountID, deviceID string) (string, error),
 	signatureContext string,
 ) (string, string, bool) {
+	accountID, deviceID, _, ok := a.requireSignedRequestKey(w, r, lookupPublicKey, signatureContext)
+	return accountID, deviceID, ok
+}
+
+// requireSignedRequestKey is requireSignedRequest that also returns the
+// public key the signature was verified with.
+func (a *API) requireSignedRequestKey(
+	w http.ResponseWriter,
+	r *http.Request,
+	lookupPublicKey func(ctx context.Context, accountID, deviceID string) (string, error),
+	signatureContext string,
+) (string, string, string, bool) {
 	accountID := strings.TrimSpace(r.Header.Get("X-Virtroid-Account-ID"))
 	deviceID := strings.TrimSpace(r.Header.Get("X-Virtroid-Device-ID"))
 	timestampRaw := strings.TrimSpace(r.Header.Get("X-Virtroid-Timestamp"))
@@ -3616,71 +3675,71 @@ func (a *API) requireSignedRequest(
 	signatureRaw := strings.TrimSpace(r.Header.Get("X-Virtroid-Signature"))
 	if accountID == "" || deviceID == "" || timestampRaw == "" || nonce == "" || bodyHash == "" || signatureRaw == "" {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "signed device request headers are required"})
-		return "", "", false
+		return "", "", "", false
 	}
 
 	timestamp, err := strconv.ParseInt(timestampRaw, 10, 64)
 	if err != nil {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "invalid device signature timestamp"})
-		return "", "", false
+		return "", "", "", false
 	}
 	if skew := time.Since(time.Unix(timestamp, 0)); skew > 5*time.Minute || skew < -5*time.Minute {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "device signature timestamp is outside the allowed window"})
-		return "", "", false
+		return "", "", "", false
 	}
 
 	publicKeyMaterial, err := lookupPublicKey(r.Context(), accountID, deviceID)
 	if err != nil {
 		if err == store.ErrDeviceNotFound {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
-			return "", "", false
+			return "", "", "", false
 		}
 		writeInternalAPIError(w, "device_key_lookup_failed", err)
-		return "", "", false
+		return "", "", "", false
 	}
 	publicKeyDER, err := base64.StdEncoding.DecodeString(publicKeyMaterial)
 	if err != nil {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "stored device public key is invalid"})
-		return "", "", false
+		return "", "", "", false
 	}
 	parsedPublicKey, err := x509.ParsePKIXPublicKey(publicKeyDER)
 	if err != nil {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "stored device public key is invalid"})
-		return "", "", false
+		return "", "", "", false
 	}
 	publicKey, ok := parsedPublicKey.(*ecdsa.PublicKey)
 	if !ok {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "stored device public key type is unsupported"})
-		return "", "", false
+		return "", "", "", false
 	}
 	signatureDER, err := base64.RawURLEncoding.DecodeString(signatureRaw)
 	if err != nil {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "device signature is invalid"})
-		return "", "", false
+		return "", "", "", false
 	}
 
 	canonical := signedRequestCanonicalFor(signatureContext, r.Method, r.URL.RequestURI(), accountID, deviceID, timestampRaw, nonce, bodyHash)
 	digest := sha256.Sum256([]byte(canonical))
 	if !ecdsa.VerifyASN1(publicKey, digest[:], signatureDER) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "device signature verification failed"})
-		return "", "", false
+		return "", "", "", false
 	}
 
 	// The signature covers the body's hash, so the body waits until it checks out.
 	if !a.readSignedBody(w, r, accountID, bodyHash, "device signature") {
-		return "", "", false
+		return "", "", "", false
 	}
 
 	if err := a.store.RememberDeviceRequestNonce(r.Context(), accountID, deviceID, nonce, time.Unix(timestamp, 0).Add(5*time.Minute)); err != nil {
 		if err == store.ErrDeviceRequestReplay {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": err.Error()})
-			return "", "", false
+			return "", "", "", false
 		}
 		writeInternalAPIError(w, "device_nonce_persist_failed", err)
-		return "", "", false
+		return "", "", "", false
 	}
 
-	return accountID, deviceID, true
+	return accountID, deviceID, strings.TrimSpace(publicKeyMaterial), true
 }
 
 const (
@@ -3972,6 +4031,8 @@ func writeRuntimeMutationError(w http.ResponseWriter, err error) {
 	switch err {
 	case store.ErrRuntimeNotFound:
 		writeAPIError(w, http.StatusNotFound, "runtime_not_found", err.Error())
+	case store.ErrHostNotFound:
+		writeRuntimeNodeUnavailable(w)
 	case store.ErrNoReadyHost:
 		writeAPIError(w, http.StatusConflict, store.NoReadyHostCode, err.Error())
 	case store.ErrRuntimeBlobOwner:
@@ -4007,6 +4068,35 @@ func writeRuntimeMutationError(w http.ResponseWriter, err error) {
 	default:
 		writeInternalAPIError(w, "runtime_mutation_failed", err)
 	}
+}
+
+// writeSealAttestationError answers a blob-key lease whose seal challenge
+// failed. What went wrong can name the VM's address or carry a database
+// error: the log has it, and the phone gets only what it can act on.
+func writeSealAttestationError(w http.ResponseWriter, runtimeID, hostID string, err error) {
+	if errors.Is(err, errSealNonceInvalid) {
+		writeAPIError(w, http.StatusBadRequest, "blob_key_lease_seal_nonce_invalid", errSealNonceInvalid.Error())
+		return
+	}
+	log.Printf("blob-key lease seal attestation failed runtime=%s host=%s: %v", runtimeID, hostID, err)
+	writeAPIError(w, http.StatusBadGateway, "blob_key_lease_seal_attestation_failed", "the runtime's VM did not answer the seal challenge")
+}
+
+// writeRuntimeNodeUnavailable answers for a runtime whose node is gone or has
+// no key: its VM was retired, or hasn't reported yet.
+func writeRuntimeNodeUnavailable(w http.ResponseWriter) {
+	writeAPIError(w, http.StatusConflict, runtimeNodeUnavailableCode, "the runtime's node is not available")
+}
+
+const runtimeNodeUnavailableCode = "runtime_node_unavailable"
+
+// writeHostLookupError answers a failed lookup of a runtime's node.
+func writeHostLookupError(w http.ResponseWriter, code string, err error) {
+	if errors.Is(err, store.ErrHostNotFound) {
+		writeRuntimeNodeUnavailable(w)
+		return
+	}
+	writeInternalAPIError(w, code, err)
 }
 
 func withJSON(next http.Handler) http.Handler {

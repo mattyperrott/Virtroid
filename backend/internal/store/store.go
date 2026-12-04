@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"virtroid/backend/internal/nodeauth"
@@ -138,6 +139,8 @@ var (
 	ErrNodeKeyRotationOverlap     = errors.New("node key rotation overlap is outside the allowed range")
 	ErrNodeKeyAlreadyActive       = errors.New("node key is already active")
 	ErrBootstrapInviteInvalid     = errors.New("bootstrap invitation is invalid, expired, or already used")
+	ErrBootstrapInvalid           = errors.New("bootstrap request is invalid")
+	ErrBootstrapIdentityExists    = errors.New("an account or device with this id already exists")
 	ErrRecoveryNotConfigured      = errors.New("account recovery is not configured")
 	ErrRecoveryAlreadyConfigured  = errors.New("account recovery is already configured")
 	ErrRecoveryChallengeInvalid   = errors.New("account recovery challenge is invalid, expired, or already used")
@@ -1011,10 +1014,10 @@ func (s *Store) bootstrapAccountWithIdentity(
 	_ CreateRuntimeInput,
 ) (BootstrapResult, error) {
 	if strings.TrimSpace(deviceName) == "" {
-		return BootstrapResult{}, errors.New("device name is required")
+		return BootstrapResult{}, fmt.Errorf("%w: device name is required", ErrBootstrapInvalid)
 	}
 	if strings.TrimSpace(publicKey) == "" {
-		return BootstrapResult{}, errors.New("device public key is required")
+		return BootstrapResult{}, fmt.Errorf("%w: device public key is required", ErrBootstrapInvalid)
 	}
 
 	accountID, err := normalizeBootstrapUUID(accountID, "account id")
@@ -1063,6 +1066,9 @@ func (s *Store) bootstrapAccountWithIdentity(
 		`INSERT INTO accounts (id, runtime_region) VALUES ($1, $2) RETURNING id, created_at`,
 		accountID, s.newAccountRegion,
 	).Scan(&result.Account.ID, &result.Account.CreatedAt); err != nil {
+		if isUniqueViolation(err) {
+			return BootstrapResult{}, ErrBootstrapIdentityExists
+		}
 		return BootstrapResult{}, err
 	}
 
@@ -1088,6 +1094,9 @@ func (s *Store) bootstrapAccountWithIdentity(
 		&result.Device.CreatedAt,
 		&result.Device.LastSeenAt,
 	); err != nil {
+		if isUniqueViolation(err) {
+			return BootstrapResult{}, ErrBootstrapIdentityExists
+		}
 		return BootstrapResult{}, err
 	}
 
@@ -1168,9 +1177,31 @@ func normalizeBootstrapUUID(value string, field string) (string, error) {
 	}
 	parsed, err := uuid.Parse(value)
 	if err != nil {
-		return "", fmt.Errorf("%s must be a valid uuid", field)
+		return "", fmt.Errorf("%w: %s must be a valid uuid", ErrBootstrapInvalid, field)
 	}
 	return parsed.String(), nil
+}
+
+// validUUIDs reports whether every value is a UUID in its canonical
+// 36-character form. IDs from a request are checked before they meet a uuid
+// column: Postgres refuses text that isn't one, and that refusal surfaced as
+// a server error instead of the "not found" such an ID really is.
+func validUUIDs(values ...string) bool {
+	for _, value := range values {
+		if len(value) != 36 {
+			return false
+		}
+		if _, err := uuid.Parse(value); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// isUniqueViolation reports whether err is Postgres refusing a duplicate key.
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
 func (s *Store) DeleteAccount(ctx context.Context, accountID string) error {
@@ -3188,6 +3219,9 @@ func (s *Store) UpdateAccountStorage(ctx context.Context, accountID string, inpu
 }
 
 func (s *Store) DevicePublicKey(ctx context.Context, accountID, deviceID string) (string, error) {
+	if !validUUIDs(accountID, deviceID) {
+		return "", ErrDeviceNotFound
+	}
 	var publicKey string
 	err := s.db.QueryRowContext(ctx,
 		`SELECT public_key
@@ -3212,6 +3246,9 @@ func (s *Store) DevicePublicKey(ctx context.Context, accountID, deviceID string)
 // NotificationRelayPublicKey returns the relay key a device registered with
 // its notification subscription, while the device and account are active.
 func (s *Store) NotificationRelayPublicKey(ctx context.Context, accountID, deviceID string) (string, error) {
+	if !validUUIDs(accountID, deviceID) {
+		return "", ErrDeviceNotFound
+	}
 	var publicKey string
 	err := s.db.QueryRowContext(ctx,
 		`SELECT n.relay_public_key
@@ -3372,6 +3409,34 @@ func (s *Store) TouchDeviceNotificationSubscription(ctx context.Context, account
 		return err
 	}
 	if rows == 0 {
+		return ErrNotificationSubscription
+	}
+	return nil
+}
+
+// NotificationSubscriptionActive answers ErrNotificationSubscription once a
+// device's subscription is gone, or its device revoked or account deleted:
+// what TouchDeviceNotificationSubscription checks, without writing.
+func (s *Store) NotificationSubscriptionActive(ctx context.Context, accountID, deviceID string) error {
+	if !validUUIDs(accountID, deviceID) {
+		return ErrNotificationSubscription
+	}
+	var active bool
+	err := s.db.QueryRowContext(ctx,
+		`SELECT EXISTS (
+		    SELECT 1
+		      FROM device_notification_subscriptions p
+		      JOIN devices d ON d.id = p.device_id AND d.account_id = p.account_id
+		      JOIN accounts a ON a.id = p.account_id
+		     WHERE p.account_id = $1 AND p.device_id = $2
+		       AND d.revoked_at IS NULL AND a.deleted_at IS NULL
+		)`,
+		strings.TrimSpace(accountID), strings.TrimSpace(deviceID),
+	).Scan(&active)
+	if err != nil {
+		return err
+	}
+	if !active {
 		return ErrNotificationSubscription
 	}
 	return nil
@@ -3699,7 +3764,7 @@ func (s *Store) UpsertRuntimeCapability(ctx context.Context, accountID, runtimeI
 func (s *Store) RuntimeCapabilityPublicKey(ctx context.Context, runtimeID, capabilityID string) (string, string, error) {
 	runtimeID = strings.TrimSpace(runtimeID)
 	capabilityID = strings.TrimSpace(capabilityID)
-	if runtimeID == "" || capabilityID == "" {
+	if !validUUIDs(runtimeID) || capabilityID == "" {
 		return "", "", ErrRuntimeCapability
 	}
 
@@ -4603,6 +4668,9 @@ func (s *Store) GetHost(ctx context.Context, hostID string) (Host, error) {
 		&host.UpdatedAt,
 		&host.LastHeartbeatAt,
 	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Host{}, ErrHostNotFound
+	}
 	return host, err
 }
 
@@ -5743,8 +5811,11 @@ func (s *Store) AssignPendingRemoteRuntimeCleanup(ctx context.Context, hostID, b
 	return int(rowsAffected), err
 }
 
-func (s *Store) ResolveSessionRelayTarget(ctx context.Context, sessionID, relayToken string) (SessionRelayTarget, error) {
-	if strings.TrimSpace(sessionID) == "" || strings.TrimSpace(relayToken) == "" {
+// ResolveSessionRelayTarget spends a session's relay token for the node that
+// hosts the session's runtime, and only for that node: a token presented by
+// any other node is left as it was.
+func (s *Store) ResolveSessionRelayTarget(ctx context.Context, sessionID, relayToken, hostID string) (SessionRelayTarget, error) {
+	if !validUUIDs(sessionID) || strings.TrimSpace(relayToken) == "" || strings.TrimSpace(hostID) == "" {
 		return SessionRelayTarget{}, sql.ErrNoRows
 	}
 	relayTokenHash := hashRelayToken(relayToken)
@@ -5768,11 +5839,12 @@ func (s *Store) ResolveSessionRelayTarget(ctx context.Context, sessionID, relayT
 		   AND r.desired_state = 'running'
 		   AND r.status = 'running'
 		   AND r.connection_status = 'online'
-		   AND r.host_id IS NOT NULL
+		   AND r.host_id = $3
 		   AND r.viewer_port IS NOT NULL
 		 RETURNING s.id, s.runtime_id, COALESCE(s.device_id::text, ''), r.host_id, r.viewer_port`,
-		sessionID,
+		strings.TrimSpace(sessionID),
 		relayTokenHash,
+		strings.TrimSpace(hostID),
 	).Scan(
 		&target.SessionID,
 		&target.RuntimeID,
@@ -6129,7 +6201,7 @@ func (s *Store) RequireSessionRuntime(ctx context.Context, accountID, deviceID, 
 	deviceID = strings.TrimSpace(deviceID)
 	sessionID = strings.TrimSpace(sessionID)
 	runtimeID = strings.TrimSpace(runtimeID)
-	if accountID == "" || deviceID == "" || sessionID == "" || runtimeID == "" {
+	if !validUUIDs(accountID, deviceID, sessionID, runtimeID) {
 		return ErrSessionNotFound
 	}
 
@@ -6164,7 +6236,7 @@ func (s *Store) RequireSessionRuntimeWithCapability(ctx context.Context, account
 	capabilityID = strings.TrimSpace(capabilityID)
 	sessionID = strings.TrimSpace(sessionID)
 	runtimeID = strings.TrimSpace(runtimeID)
-	if accountID == "" || capabilityID == "" || sessionID == "" || runtimeID == "" {
+	if !validUUIDs(accountID, sessionID, runtimeID) || capabilityID == "" {
 		return ErrSessionNotFound
 	}
 
@@ -8809,7 +8881,7 @@ func (s *Store) SetAccountRuntimeRegion(ctx context.Context, accountID, region s
 // consuming the relay token, so the edge's node can forward a phone's stream to
 // a remote node that then validates and consumes the token itself.
 func (s *Store) SessionRelayHost(ctx context.Context, sessionID, relayToken string) (string, error) {
-	if strings.TrimSpace(sessionID) == "" || strings.TrimSpace(relayToken) == "" {
+	if !validUUIDs(sessionID) || strings.TrimSpace(relayToken) == "" {
 		return "", sql.ErrNoRows
 	}
 	var hostID string

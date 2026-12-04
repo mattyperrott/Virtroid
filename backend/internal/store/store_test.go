@@ -3369,7 +3369,7 @@ func TestResolveSessionRelayTargetConsumesRelayToken(t *testing.T) {
 	hostID := "host-1"
 
 	mock.ExpectQuery("relay_token_consumed_at IS NULL").
-		WithArgs(sessionID, hashRelayToken("relay-token")).
+		WithArgs(sessionID, hashRelayToken("relay-token"), hostID).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"id", "runtime_id", "device_id", "host_id", "viewer_port",
 		}).AddRow(
@@ -3380,7 +3380,7 @@ func TestResolveSessionRelayTargetConsumesRelayToken(t *testing.T) {
 			46000,
 		))
 
-	target, err := st.ResolveSessionRelayTarget(context.Background(), sessionID, "relay-token")
+	target, err := st.ResolveSessionRelayTarget(context.Background(), sessionID, "relay-token", hostID)
 	if err != nil {
 		t.Fatalf("ResolveSessionRelayTarget returned error: %v", err)
 	}

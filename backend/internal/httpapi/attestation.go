@@ -81,6 +81,9 @@ const (
 	sealAttestationLimit = 30 * time.Second
 )
 
+// errSealNonceInvalid is the one blobSealFields failure that is the phone's.
+var errSealNonceInvalid = errors.New("seal_nonce must be 32 bytes of base64")
+
 // blobSealFields are the blob-key lease fields that let a phone seal a
 // runtime's keys to the VM itself: a fresh report from the VM binding its
 // in-memory seal key to the phone's challenge, and whether the runtime is a
@@ -105,7 +108,7 @@ func (a *API) blobSealFields(ctx context.Context, host store.Host, nonce string)
 		return fields, nil
 	}
 	if decoded, err := base64.StdEncoding.DecodeString(nonce); err != nil || len(decoded) != blobSealNonceSize {
-		return nil, errors.New("seal_nonce must be 32 bytes of base64")
+		return nil, errSealNonceInvalid
 	}
 	baseURL, client, err := a.nodeCallbackTarget(ctx, host)
 	if err != nil {
