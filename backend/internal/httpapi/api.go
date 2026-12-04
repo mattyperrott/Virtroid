@@ -27,7 +27,6 @@ import (
 
 	"virtroid/backend/internal/callbackauth"
 	"virtroid/backend/internal/config"
-	"virtroid/backend/internal/demoapi"
 	"virtroid/backend/internal/nodeauth"
 	"virtroid/backend/internal/observability"
 	"virtroid/backend/internal/operatorapi"
@@ -479,9 +478,6 @@ func New(cfg config.ServerConfig, st *store.Store) http.Handler {
 
 	apiHandler := telemetry.Middleware(withRecovery(withJSON(mux)))
 	root := http.NewServeMux()
-	demoHandler := demoapi.New()
-	root.Handle("/demo", demoHandler)
-	root.Handle("/demo/", demoHandler)
 	if cfg.OperatorConsoleEnabled && strings.TrimSpace(cfg.OperatorConsoleToken) != "" {
 		operatorHandler := operatorapi.New(cfg, st)
 		root.Handle("/operator", operatorHandler)
