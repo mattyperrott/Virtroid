@@ -416,10 +416,13 @@ func TestNormalizeViewerPrepareParamsRejectsOutOfRangeValues(t *testing.T) {
 }
 
 func TestViewerServiceReuseRequiresEncryptedAndPlaintextListeners(t *testing.T) {
-	condition := viewerServiceReuseListenerCondition()
+	condition := viewerReuseCheck()
 	for _, socket := range []string{encryptedViewerSocketPath, scrcpySocketPath} {
-		if !strings.Contains(condition, "[ -S "+socket+" ]") {
-			t.Fatalf("viewer reuse condition %q does not require socket %s", condition, socket)
+		if !strings.Contains(condition, "[ ! -S "+shellEscape(socket)+" ]") {
+			t.Fatalf("viewer reuse check %q does not require socket %s", condition, socket)
+		}
+		if !strings.Contains(condition, shellEscape(unixListenerPattern(socket))) {
+			t.Fatalf("viewer reuse check %q does not require a listener on %s", condition, socket)
 		}
 	}
 }

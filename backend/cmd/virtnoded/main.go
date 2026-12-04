@@ -100,6 +100,11 @@ const (
 	viewerSocketDir           = "/data/local/tmp/virtroid-viewer"
 	scrcpySocketPath          = viewerSocketDir + "/scrcpy.sock"
 	encryptedViewerSocketPath = viewerSocketDir + "/viewer.sock"
+	// viewerServerPIDPath names the scrcpy server the viewer service started,
+	// so the node can tell a live idle server from one that died.
+	viewerServerPIDPath = viewerSocketDir + "/server.pid"
+	// viewerServerClass is the scrcpy server's main class, in its command line.
+	viewerServerClass = "org.server.scrcpy.Server"
 	// viewerAuthKeyPath holds the runtime's viewer key from when the node
 	// writes it until viewercrypt reads and removes it.
 	viewerAuthKeyPath = "/data/local/tmp/virtroid-viewer-auth.key"
@@ -169,6 +174,8 @@ if [ ! -S "$SCRCPY_SOCKET" ]; then
   kill "$SERVER_PID" >/dev/null 2>&1 || true
   exit 1
 fi
+# The node reuses an idle viewer only while this server is alive.
+echo "$SERVER_PID" > "$SOCKETS/server.pid"
 chmod 0755 "$VIEWERCRYPT" >/dev/null 2>&1 || true
 "$VIEWERCRYPT" -listen "unix:$VIEWER_SOCKET" -upstream "unix:$SCRCPY_SOCKET" -public-key-file "$PUBLIC_KEY" -auth-key-file /data/local/tmp/virtroid-viewer-auth.key
 STATUS=$?
@@ -4537,8 +4544,61 @@ func (n *nodeAgent) setContainerProp(ctx context.Context, containerName, key, va
 	return err
 }
 
-func viewerServiceReuseListenerCondition() string {
-	return fmt.Sprintf("[ -S %s ] && [ -S %s ]", encryptedViewerSocketPath, scrcpySocketPath)
+// viewerReuseCheck is shell that sets viewer_reuse to "ok" when the running
+// viewer can serve the next connection, or else to why it can't. A scrcpy
+// server takes one connection and then deletes its socket, so a missing
+// socket after a session is normal; but a server that dies while idle leaves
+// both socket files behind and the service running, and reusing it would hand
+// the phone a dead stream. Nothing here connects to either socket: the
+// server's one connection is the phone's.
+func viewerReuseCheck() string {
+	return viewerReuseCheckAt("/proc", encryptedViewerSocketPath, scrcpySocketPath, viewerServerPIDPath)
+}
+
+func viewerReuseCheckAt(procRoot, viewerSocket, serverSocket, serverPIDFile string) string {
+	return fmt.Sprintf(
+		"viewer_reuse=ok; "+
+			"if [ ! -S %[1]s ]; then viewer_reuse=viewer-socket-missing; "+
+			"elif [ ! -S %[2]s ]; then viewer_reuse=server-socket-missing; "+
+			"else "+
+			"server_pid=$(cat %[3]s 2>/dev/null) || server_pid=''; "+
+			"case \"$server_pid\" in ''|*[!0-9]*) viewer_reuse=server-pid-missing;; esac; "+
+			"if [ \"$viewer_reuse\" != ok ]; then :; "+
+			// Gone, a zombie or stopped: only running or sleeping can accept.
+			"elif ! grep -qE '^State:[[:space:]]+[RSD]' %[4]s/\"$server_pid\"/status 2>/dev/null; then viewer_reuse=server-exited; "+
+			"elif ! grep -qaF %[5]s %[4]s/\"$server_pid\"/cmdline 2>/dev/null; then viewer_reuse=server-exited; "+
+			// The socket files outlive their listeners; the kernel's table doesn't.
+			"elif ! grep -qE %[6]s %[4]s/net/unix 2>/dev/null; then viewer_reuse=server-not-listening; "+
+			"elif ! grep -qE %[7]s %[4]s/net/unix 2>/dev/null; then viewer_reuse=viewer-not-listening; "+
+			"fi; "+
+			"fi",
+		shellEscape(viewerSocket),
+		shellEscape(serverSocket),
+		shellEscape(serverPIDFile),
+		shellEscape(procRoot),
+		shellEscape(viewerServerClass),
+		shellEscape(unixListenerPattern(serverSocket)),
+		shellEscape(unixListenerPattern(viewerSocket)),
+	)
+}
+
+// unixListenerPattern matches path's line in /proc/net/unix while a stream
+// socket listens there: flags __SO_ACCEPTCON, type SOCK_STREAM, unconnected.
+func unixListenerPattern(path string) string {
+	return " 00010000 0001 01 +[0-9]+ " + regexp.QuoteMeta(path) + "$"
+}
+
+const viewerRestartMarker = "virtroid_viewer_restart="
+
+// viewerRestartReason is why startViewerService replaced a running viewer,
+// from its output, or "" when it reused one or found none running.
+func viewerRestartReason(output string) string {
+	for _, line := range strings.Split(output, "\n") {
+		if reason, ok := strings.CutPrefix(strings.TrimSpace(line), viewerRestartMarker); ok {
+			return reason
+		}
+	}
+	return ""
 }
 
 // viewerAuthKey is the runtime's viewer key, base64, for viewercrypt.
@@ -4574,10 +4634,12 @@ func (n *nodeAgent) startViewerService(ctx context.Context, runtime runtimeAssig
 			"current_bitrate=$(getprop virtroid.viewer.bit_rate); "+
 			"current_audio=$(getprop virtroid.viewer.audio_enabled); "+
 			"svc=$(getprop init.svc.virtroid_viewer); "+
-			"if [ \"$svc\" = \"running\" ] && [ \"$current_ip\" = \"$desired_ip\" ] && [ \"$current_size\" = \"$desired_size\" ] && [ \"$current_bitrate\" = \"$desired_bitrate\" ] && [ \"$current_audio\" = \"$desired_audio\" ] && [ -s \"$public_key\" ] && %s; then exit 0; fi; "+
-			// The old viewer's key and socket go first: until the new viewer
-			// writes both, neither may look ready.
-			"rm -f /data/local/tmp/virtroid-viewer.log \"$public_key\" %s; "+
+			"%s; "+
+			"if [ \"$svc\" = \"running\" ] && [ \"$current_ip\" = \"$desired_ip\" ] && [ \"$current_size\" = \"$desired_size\" ] && [ \"$current_bitrate\" = \"$desired_bitrate\" ] && [ \"$current_audio\" = \"$desired_audio\" ] && [ -s \"$public_key\" ] && [ \"$viewer_reuse\" = ok ]; then exit 0; fi; "+
+			"if [ \"$svc\" = \"running\" ] && [ \"$viewer_reuse\" != ok ]; then echo \"%s$viewer_reuse\"; fi; "+
+			// The old viewer's key and sockets go first: until the new viewer
+			// writes them, none may look ready.
+			"rm -f /data/local/tmp/virtroid-viewer.log \"$public_key\" %s %s %s; "+
 			"(umask 077; echo \"$VIRTROID_VIEWER_AUTH_KEY\" > %s) || exit 1; "+
 			"chown 1000:1000 %s || exit 1; "+
 			"unset VIRTROID_VIEWER_AUTH_KEY; "+
@@ -4608,8 +4670,11 @@ func (n *nodeAgent) startViewerService(ctx context.Context, runtime runtimeAssig
 		bitRate,
 		audioEnabled,
 		shellEscape(viewerPublicKeyPath),
-		viewerServiceReuseListenerCondition(),
+		viewerReuseCheck(),
+		viewerRestartMarker,
 		encryptedViewerSocketPath,
+		scrcpySocketPath,
+		viewerServerPIDPath,
 		viewerAuthKeyPath,
 		viewerAuthKeyPath,
 		shellEscape(clientIP),
@@ -4628,6 +4693,13 @@ func (n *nodeAgent) startViewerService(ctx context.Context, runtime runtimeAssig
 			return fmt.Errorf("%w: %s", err, trimmed)
 		}
 		return err
+	}
+	switch reason := viewerRestartReason(output); reason {
+	case "", "server-socket-missing":
+		// None was running, or the last one served its session: normal.
+	default:
+		log.Printf("viewer server for runtime %s was not usable (%s); started a fresh one", runtime.ID, reason)
+		_ = n.appendRuntimeLog(ctx, runtime.ID, "node", "warn", fmt.Sprintf("The idle viewer server was not usable (%s), so a fresh one was started.", reason))
 	}
 	return nil
 }
