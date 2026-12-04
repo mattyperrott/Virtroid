@@ -248,10 +248,10 @@ Measured on the live deployment:
 <br>
 
 ## <img src="https://api.iconify.design/lucide/activity.svg?color=%23AFD135" width="20" height="20">&nbsp; Status
-_Updated 5 November 2026._
+_Updated 4 December 2026._
 
 - [x] **Identity and recovery:** sign-up, device signing, linked phones, password changes, fingerprint unlock, account deletion and recovery on a replacement phone
-- [x] **Confidential runtime VMs:** image 31; per-account SEV-SNP VMs on Aleph Cloud in Europe, created on demand and deleted 30 minutes after last use
+- [x] **Confidential runtime VMs:** image 34; per-account SEV-SNP VMs on Aleph Cloud in Europe, created on demand and deleted 30 minutes after last use
 - [x] **Our own Android:** LineageOS 23.2 (Android 16) with October 2026's security patch, our keys, no Google, in a container without `--privileged`
 - [x] **Attestation and signed images:** every VM checked against AMD's root and the offline-signed image list
 - [x] **Encrypted Sia storage:** 50 storage contracts on Sia mainnet
