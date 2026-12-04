@@ -45,7 +45,11 @@
 #                       stops the runtime, saving links in its data, and
 #                       starts it again with them restored, and a runtime
 #                       whose container is killed comes back with its
-#                       unsaved data.
+#                       unsaved data. Before that, viewer prepares signed as
+#                       the control plane signs them: a second one reuses
+#                       the idle viewer server, and after that server is
+#                       killed the next one starts a fresh server that
+#                       streams.
 set -euo pipefail
 
 img="$(cd "${1:?usage: boot-test.sh IMAGE_DIR}" && pwd)"
@@ -98,12 +102,18 @@ location_container=virtroid-0b0c7e576e554c1a
 standin=""
 if [ -n "${BOOT_TEST_GNSS_PROBE:-}" ]; then
   cp "$BOOT_TEST_GNSS_PROBE" initrd/gnss-probe.apk
+  # The stand-in signs viewer prepares as the control plane does, with a key
+  # the node trusts only in this test.
+  callback_key=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 2>/dev/null |
+    openssl pkcs8 -topk8 -nocrypt -outform DER | base64 -w0)
+  callback_public=$(base64 -d <<<"$callback_key" | openssl pkey -inform DER -pubout -outform DER | base64 -w0)
+  node_env="$node_env CONTROL_PLANE_CALLBACK_PUBLIC_KEY_B64=$callback_public"
   go=$(nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths \
     "$flake#go")/bin/go
   (cd "$repo/backend" && GOTOOLCHAIN=local GOPROXY=off CGO_ENABLED=0 GOCACHE="$work/go-cache" GOPATH="$work/go" \
     "$go" build -o "$work/standin" ./cmd/standin-control-plane)
   "$work/standin" -listen 127.0.0.1:18580 -node-key "$node_key" -node-id smoke-node \
-    -runtime "$location_runtime" -image "${runtime_tag:-image}" >"$work/standin.log" 2>&1 &
+    -runtime "$location_runtime" -image "${runtime_tag:-image}" -callback-key "$callback_key" >"$work/standin.log" 2>&1 &
   standin=$!
   trap 'kill "$standin" 2>/dev/null' EXIT
   control_plane=http://10.0.2.2:18580
@@ -790,6 +800,50 @@ if C /bin/test -f /tmp/gnss-probe.apk; then
   done
   echo "boot-test: location: without a region, \$fixes fixes in 6 s"
   [ "\$fixes" = 0 ] || fail "fixes go on without a region"
+  # A viewer server that dies while idle, before any phone connects, leaves
+  # the service running and both socket files behind. The node must see that
+  # at the next prepare and start a fresh server, not hand the phone a dead
+  # stream. The prepares are the control plane's, signed, sent to the node's
+  # own port from inside the VM (its firewall closes it to the outside).
+  echo "boot-test: --- viewer: the node replaces an idle server that died ---"
+  V=/data/local/tmp/virtroid-viewer
+  vprepare() {
+    vbody='{"runtime_id":"$location_runtime","max_size":1280,"bit_rate":8000000}'
+    \$B wget -q -O /run/viewer-sign --post-data "\$vbody" "\$SP/test/viewer/sign" || fail "the stand-in would not sign a viewer prepare"
+    set --
+    while IFS= read -r h; do set -- "\$@" --header "\$h"; done </run/viewer-sign
+    \$B wget -q -T 120 -O /run/viewer-prepared --header 'Content-Type: application/json' "\$@" --post-data "\$vbody" \
+      http://127.0.0.1:8090/api/v1/internal/viewer/prepare || { C /bin/tail -20 /run/virtnoded.log; return 1; }
+  }
+  # spid: the scrcpy server's pid, found by its command line, not taken from
+  # the node's own record of it. The name is split so this shell's own
+  # command line doesn't match.
+  spid() { X 'c=org.server.scrcpy; for p in /proc/[0-9]*; do grep -qaF "\$c.Server" \$p/cmdline 2>/dev/null && echo \${p#/proc/}; done' | \$B tr '\n' ' ' | \$B sed 's/ \$//'; }
+  vprepare || fail "the node's viewer prepare failed"
+  first=\$(spid)
+  vprepare || fail "a second viewer prepare failed"
+  again=\$(spid)
+  echo "boot-test: viewer: server pid \${first:-none} (node's record: \$(X "cat \$V/server.pid 2>/dev/null")), then \${again:-none} after a second prepare"
+  [ -n "\$first" ] && [ "\$again" = "\$first" ] || fail "the node did not reuse its live idle viewer server"
+  X "kill -ABRT \$first"
+  # Gone, or a zombie its shell has not reaped (not while crash_dump holds it).
+  for i in \$(\$B seq 1 30); do
+    X "grep '^State:' /proc/\$first/status 2>/dev/null" | \$B grep -qvE 'State:[[:space:]]+[ZX]' || break
+    \$B sleep 1
+  done
+  left=\$(X "getprop init.svc.virtroid_viewer; [ -S \$V/viewer.sock ] && [ -S \$V/scrcpy.sock ] && echo sockets")
+  echo "boot-test: viewer: server \$first killed while idle; left behind: \$(echo \$left)"
+  [ "\$(echo \$left)" = "running sockets" ] || fail "a dead idle server no longer leaves its sockets behind, so this check proves nothing"
+  vprepare || fail "the viewer prepare after the server died failed"
+  fresh=\$(spid)
+  echo "boot-test: viewer: after the next prepare, server pid \${fresh:-none}"
+  [ -n "\$fresh" ] && [ "\$fresh" != "\$first" ] || fail "the node reused the dead viewer server"
+  state | \$B grep 'idle viewer server' | \$B tail -1 | \$B sed 's/^/boot-test:   /'
+  state | \$B grep -q 'idle viewer server was not usable (server-exited)' || fail "the node did not log why it replaced the viewer"
+  # The next viewer's connection, as viewercrypt makes it for each client.
+  streamed=\$(X "(sleep 20) | timeout 12 toybox nc -U \$V/scrcpy.sock | wc -c" | \$B tr -dc '0-9')
+  echo "boot-test: viewer: the fresh server streamed \${streamed:-0} bytes in 12s"
+  [ "\${streamed:-0}" -ge 10000 ] || fail "the viewer after the dead one did not stream video"
   # The runtime's data outlives a stop and a crash. Apps keep links in their
   # data, as F-Droid does, which a stop must save and a start bring back as
   # links; a named pipe holds nothing and is left out. A container that dies

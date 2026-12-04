@@ -16,6 +16,12 @@
 // returns what the node last reported ("status", "connection") and its logs,
 // a line each. The snapshot a stop saves goes back to the node with the next
 // run, as the control plane keeps it; with no Sia here, it stays on the node.
+//
+// With -callback-key (the private half of the node's
+// CONTROL_PLANE_CALLBACK_PUBLIC_KEY_B64), POST /test/viewer/sign signs its
+// body as the control plane signs a viewer prepare and returns the headers
+// to send with it, "Name: value" a line each. The node's port is closed to
+// the test's host, so the test sends the request from inside the VM.
 package main
 
 import (
@@ -38,6 +44,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"virtroid/backend/internal/callbackauth"
 )
 
 // These mirror the node's and the phone's (backend/cmd/virtnoded blobstore.go,
@@ -60,6 +68,8 @@ type standIn struct {
 	// app that predates per-runtime keys: the node takes it from an
 	// envelope sealed to its own key.
 	accountKey []byte
+	// callbackKey signs viewer prepares as the control plane does.
+	callbackKey *ecdsa.PrivateKey
 
 	mu sync.Mutex
 	// desired is "" until the first /test/run, then "running" or "stopped".
@@ -76,6 +86,7 @@ func main() {
 	nodeID := flag.String("node-id", "smoke-node", "the node's id")
 	runtimeID := flag.String("runtime", "", "the runtime's id")
 	image := flag.String("image", "", "the runtime image the node is to run")
+	callbackKey := flag.String("callback-key", "", "the control plane's callback private key (base64 PKCS#8 DER), for POST /test/viewer/sign")
 	flag.Parse()
 
 	der, err := base64.StdEncoding.DecodeString(strings.TrimSpace(*nodeKey))
@@ -100,6 +111,13 @@ func main() {
 	s := &standIn{nodeID: *nodeID, runtimeID: *runtimeID, image: *image, nodeKey: public,
 		accountKey: make([]byte, 32), status: map[string]any{}}
 	_, _ = rand.Read(s.accountKey)
+	if *callbackKey != "" {
+		key, err := parseECKey(*callbackKey)
+		if err != nil {
+			log.Fatalf("callback key: %v", err)
+		}
+		s.callbackKey = key
+	}
 
 	log.Printf("standing in for the control plane on %s for node %s, runtime %s", *listen, *nodeID, *runtimeID)
 	log.Fatal(http.ListenAndServe(*listen, s))
@@ -208,6 +226,26 @@ func (s *standIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 		log.Printf("region removed")
 		writeJSON(w, map[string]any{})
+	case r.Method == http.MethodPost && r.URL.Path == "/test/viewer/sign":
+		if s.callbackKey == nil {
+			http.Error(w, "no -callback-key", http.StatusNotFound)
+			return
+		}
+		body, err := io.ReadAll(io.LimitReader(r.Body, 4096))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		headers, err := s.signViewerPrepare(body, time.Now())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain")
+		for _, name := range []string{callbackauth.HeaderTimestamp, callbackauth.HeaderNonce, callbackauth.HeaderBodySHA256, callbackauth.HeaderSignature} {
+			fmt.Fprintf(w, "%s: %s\n", name, headers.Get(name))
+		}
+		log.Printf("viewer prepare signed")
 	case r.Method == http.MethodGet && r.URL.Path == "/test/runtime":
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -222,6 +260,42 @@ func (s *standIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		log.Printf("not here: %q %q", r.Method, r.URL.Path)
 		http.NotFound(w, r)
 	}
+}
+
+// viewerPreparePath is the node's viewer prepare, the one callback the
+// stand-in signs.
+const viewerPreparePath = "/api/v1/internal/viewer/prepare"
+
+// signViewerPrepare is the control plane's signed headers for a POST of body
+// to the node's viewer prepare.
+func (s *standIn) signViewerPrepare(body []byte, now time.Time) (http.Header, error) {
+	req, err := http.NewRequest(http.MethodPost, "http://node"+viewerPreparePath, nil)
+	if err != nil {
+		return nil, err
+	}
+	nonce := make([]byte, 16)
+	_, _ = rand.Read(nonce)
+	timestamp := fmt.Sprint(now.Unix())
+	if err := callbackauth.ApplySignedHeaders(req, s.callbackKey, body, timestamp, fmt.Sprintf("%x", nonce)); err != nil {
+		return nil, err
+	}
+	return req.Header, nil
+}
+
+func parseECKey(material string) (*ecdsa.PrivateKey, error) {
+	der, err := base64.StdEncoding.DecodeString(strings.TrimSpace(material))
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := x509.ParsePKCS8PrivateKey(der)
+	if err != nil {
+		return nil, err
+	}
+	key, ok := parsed.(*ecdsa.PrivateKey)
+	if !ok {
+		return nil, fmt.Errorf("not an EC key")
+	}
+	return key, nil
 }
 
 func writeJSON(w http.ResponseWriter, value any) {
