@@ -137,31 +137,19 @@ class WalletActivity : AppCompatActivity() {
         }
         shownBalanceMicro = wallet.balanceMicro
         val pricing = buildList {
+            // One short line each: the price, then what the trial has left.
             if (wallet.runtimePricePerHourMicro > 0) {
                 add(
-                    if (wallet.runtimeVmBilled && wallet.runtimeVmRetireAfterSeconds > 0) {
-                        getString(
-                            R.string.wallet_pricing_server,
-                            formatUsdt(wallet.runtimePricePerHourMicro),
-                            trialMinutes(this@WalletActivity, wallet.runtimeVmRetireAfterSeconds),
-                            formatUsdt(wallet.storagePricePerGibMonthMicro),
-                        )
-                    } else {
-                        getString(
-                            R.string.wallet_pricing,
-                            formatUsdt(wallet.runtimePricePerHourMicro),
-                            formatUsdt(wallet.storagePricePerGibMonthMicro),
-                        )
-                    },
+                    getString(
+                        R.string.wallet_pricing,
+                        formatUsdt(wallet.runtimePricePerHourMicro),
+                        formatUsdt(wallet.storagePricePerGibMonthMicro),
+                    ),
                 )
             }
-            if (wallet.plan == "trial") {
-                addAll(trialNotes(wallet))
-            } else if (wallet.plan == "paid" && wallet.runtimeVmBilled && wallet.runtimePricePerHourMicro > 0) {
-                add(getString(R.string.wallet_paid_balance_note))
-            }
+            if (wallet.plan == "trial") addAll(trialNotes(wallet))
         }
-        binding.walletPricingText.text = pricing.joinToString("\n\n")
+        binding.walletPricingText.text = pricing.joinToString("\n")
         binding.walletPricingText.visibility = if (pricing.isEmpty()) View.GONE else View.VISIBLE
         binding.walletDepositCard.visibility = View.VISIBLE
         if (newQrCode != null) {

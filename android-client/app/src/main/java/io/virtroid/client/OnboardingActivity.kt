@@ -118,17 +118,17 @@ class OnboardingActivity : AppCompatActivity() {
 
         runCatching {
             updateActiveMilestone(
-                title = "Preparing Local Signing Key ...",
-                command = "> android-keystore load signing key",
-                detail = "loading public verification material_",
+                title = "Preparing This Phone's Key ...",
+                command = "> loading this phone's key",
+                detail = "getting ready_",
             )
             val publicKey = deviceIdentityStore.publicKeyMaterial()
-            markPreviousMilestone("Local signing key ready", deviceIdentityStore.defaultDeviceName(this@OnboardingActivity))
+            markPreviousMilestone("Phone key ready", deviceIdentityStore.defaultDeviceName(this@OnboardingActivity))
 
             updateActiveMilestone(
-                title = "Registering Account And Device ...",
-                command = "> POST /api/v1/bootstrap",
-                detail = "waiting for control plane registration_",
+                title = "Creating Your Account ...",
+                command = "> registering your account",
+                detail = "waiting for Virtroid_",
             )
             val result = api.bootstrap(
                 baseUrl = sessionStore.baseUrl,
@@ -145,18 +145,18 @@ class OnboardingActivity : AppCompatActivity() {
             markPreviousMilestone("Account registered", shortDescriptor(result.accountId))
 
             updateActiveMilestone(
-                title = "Binding Device Identity ...",
-                command = "> bind device public key",
-                detail = "confirming signed device registration_",
+                title = "Linking This Phone ...",
+                command = "> linking this phone to your account",
+                detail = "confirming this phone_",
             )
             renderProvisionedDevice(result.deviceId, registered = true)
-            markPreviousMilestone("Device ID registered", shortDescriptor(result.deviceId))
+            markPreviousMilestone("Phone ID registered", shortDescriptor(result.deviceId))
 
             registerBlobIdentity(result, password, createNewAccountKey = true)
             updateActiveMilestone(
-                title = "Identity Ready",
-                command = "> launch secure client",
-                detail = "provisioning completed_",
+                title = "Account Ready",
+                command = "> opening Virtroid",
+                detail = "all set_",
             )
             VirtroidMotion.showDone(binding.continueSetupButton)
             delay(FINAL_VISUAL_DELAY_MS)
@@ -165,8 +165,8 @@ class OnboardingActivity : AppCompatActivity() {
         }.onFailure {
             val message = it.virtroidDisplayMessage(this@OnboardingActivity)
             updateActiveMilestone(
-                title = "Provisioning Failed",
-                command = "> provisioning error",
+                title = "Setup Failed",
+                command = "> something went wrong",
                 detail = message,
             )
             toast(message)
@@ -190,9 +190,9 @@ class OnboardingActivity : AppCompatActivity() {
             showProvisioningLog()
             runCatching {
                 updateActiveMilestone(
-                    title = "Preparing Identity Verifier ...",
-                    command = "> derive identity verifier",
-                    detail = "using local identity password_",
+                    title = "Checking Your Password ...",
+                    command = "> preparing your recovery password",
+                    detail = "your password stays on this phone_",
                 )
                 registerBlobIdentity(
                     BootstrapResult(accountId = accountId, deviceId = deviceId, runtimeId = ""),
@@ -200,16 +200,16 @@ class OnboardingActivity : AppCompatActivity() {
                     createNewAccountKey = false,
                 )
                 updateActiveMilestone(
-                    title = "Identity Ready",
-                    command = "> launch secure client",
-                    detail = "provisioning completed_",
+                    title = "Account Ready",
+                    command = "> opening Virtroid",
+                    detail = "all set_",
                 )
                 VirtroidMotion.showDone(binding.continueSetupButton)
                 delay(FINAL_VISUAL_DELAY_MS)
             }.onFailure {
                 updateActiveMilestone(
-                    title = "Provisioning Failed",
-                    command = "> identity register",
+                    title = "Setup Failed",
+                    command = "> something went wrong",
                     detail = it.message ?: getString(R.string.status_error),
                 )
                 toast(it.message ?: getString(R.string.status_error))
@@ -228,9 +228,9 @@ class OnboardingActivity : AppCompatActivity() {
         createNewAccountKey: Boolean,
     ) {
         updateActiveMilestone(
-            title = "Protecting And Registering Account Key ...",
-            command = "> POST /api/v1/me/identity/recovery",
-            detail = "encrypting recovery material locally; password stays here_",
+            title = "Saving Your Account Backup ...",
+            command = "> encrypting your account backup",
+            detail = "your password stays on this phone_",
         )
         if (createNewAccountKey) {
             identityKeyManager.createAndRegister(
@@ -247,7 +247,7 @@ class OnboardingActivity : AppCompatActivity() {
                 password,
             )
         }
-        markPreviousMilestone("Account recovery envelope registered", "raw password remains local")
+        markPreviousMilestone("Account backup saved", "password stayed on this phone")
         pendingIdentityPassword = password
         renderPasswordRequirement()
     }
@@ -264,19 +264,19 @@ class OnboardingActivity : AppCompatActivity() {
 
         runCatching {
             updateActiveMilestone(
-                title = "Preparing Replacement Device ...",
-                command = "> android-keystore generate signing key",
-                detail = "binding a new device identity_",
+                title = "Preparing This Phone ...",
+                command = "> creating this phone's key",
+                detail = "getting ready_",
             )
             val publicKey = deviceIdentityStore.publicKeyMaterial()
             val deviceId = deriveDeviceId(input.accountId)
             val deviceName = deviceIdentityStore.defaultDeviceName(this@OnboardingActivity)
-            markPreviousMilestone("Replacement signing key ready", deviceName)
+            markPreviousMilestone("Phone key ready", deviceName)
 
             updateActiveMilestone(
-                title = "Requesting Recovery Challenge ...",
-                command = "> POST /api/v1/recovery/challenge",
-                detail = "fetching the password-encrypted account key_",
+                title = "Finding Your Account ...",
+                command = "> asking for your account backup",
+                detail = "getting your encrypted account backup_",
             )
             // Newer accounts hand out their envelope only for the login key
             // derived from the password; the password itself never leaves.
@@ -294,12 +294,12 @@ class OnboardingActivity : AppCompatActivity() {
                 publicKey = publicKey,
                 loginKey = keys?.loginKey,
             )
-            markPreviousMilestone("Recovery challenge received", shortDescriptor(start.challenge.id))
+            markPreviousMilestone("Account found", shortDescriptor(start.challenge.id))
 
             updateActiveMilestone(
-                title = "Unlocking Account Key ...",
-                command = "> decrypt recovery envelope locally",
-                detail = "the blob password never leaves this phone_",
+                title = "Unlocking Your Account ...",
+                command = "> decrypting your backup on this phone",
+                detail = "your password never leaves this phone_",
             )
             val unlocked = withContext(Dispatchers.Default) {
                 AccountMasterKeyCrypto.unlock(start.credential, input.password, keys)
@@ -307,12 +307,12 @@ class OnboardingActivity : AppCompatActivity() {
             val recoverySignature = withContext(Dispatchers.Default) {
                 AccountMasterKeyCrypto.signRecoveryChallenge(start.challenge, unlocked.recoveryPrivateKey)
             }
-            markPreviousMilestone("Account key unlocked", "recovery proof signed locally")
+            markPreviousMilestone("Account unlocked", "checked on this phone")
 
             updateActiveMilestone(
-                title = "Enrolling This Phone ...",
-                command = "> POST /api/v1/recovery/complete",
-                detail = "registering the new trusted device_",
+                title = "Linking This Phone ...",
+                command = "> linking this phone to your account",
+                detail = "confirming this phone_",
             )
             val result = api.completeAccountRecovery(sessionStore.baseUrl, start, recoverySignature)
             sessionStore.saveBootstrap(result.accountId, result.deviceId)
@@ -323,11 +323,11 @@ class OnboardingActivity : AppCompatActivity() {
             pendingDeviceId = result.deviceId
             renderProvisionedAccount(result.accountId, registered = true)
             renderProvisionedDevice(result.deviceId, registered = true)
-            markPreviousMilestone("Replacement phone enrolled", shortDescriptor(result.deviceId))
+            markPreviousMilestone("Phone linked", shortDescriptor(result.deviceId))
             updateActiveMilestone(
-                title = "Identity Recovered",
-                command = "> launch secure client",
-                detail = "encrypted runtime snapshots are available_",
+                title = "Account Recovered",
+                command = "> opening Virtroid",
+                detail = "your cloud phones are ready_",
             )
             VirtroidMotion.showDone(binding.continueSetupButton)
             delay(FINAL_VISUAL_DELAY_MS)
@@ -338,7 +338,7 @@ class OnboardingActivity : AppCompatActivity() {
             val message = error.virtroidDisplayMessage(this@OnboardingActivity)
             updateActiveMilestone(
                 title = "Recovery Failed",
-                command = "> recovery error",
+                command = "> something went wrong",
                 detail = message,
             )
             toast(message)

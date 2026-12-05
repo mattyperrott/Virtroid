@@ -167,10 +167,10 @@ class WelcomeNetworkView @JvmOverloads constructor(
         drawSpotlight(canvas)
         drawConnections(canvas)
 
-        drawNode(canvas, phone, "Physical Device", "Viewer Controller", index = 1)
-        drawNode(canvas, core, "Virtroid", "Private Link", index = 0, emphasized = true)
-        drawNode(canvas, runtime, "Runtime", "Remote Android", index = 2)
-        drawNode(canvas, vault, "User Data", "Encrypted Vault", index = 3)
+        drawNode(canvas, phone, "This Phone", "Screen & Controls", index = 1)
+        drawNode(canvas, core, "Virtroid", "Private Connection", index = 0, emphasized = true)
+        drawNode(canvas, runtime, "Cloud Phone", "Android in the Cloud", index = 2)
+        drawNode(canvas, vault, "Your Data", "Encrypted Storage", index = 3)
     }
 
     private fun drawGrid(canvas: Canvas) {

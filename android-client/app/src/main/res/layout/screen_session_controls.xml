@@ -36,7 +36,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="center"
-                android:text="Controls" />
+                android:text="@string/controls_title" />
             <View
                 android:layout_width="44dp"
                 android:layout_height="44dp" />
@@ -135,7 +135,7 @@
                                 android:id="@+id/stat_state_label"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="STATE"
+                                android:text="@string/controls_state"
                                 android:textColor="@color/v_text_muted"
                                 android:textSize="9sp"
                                 android:fontFamily="sans"
@@ -177,7 +177,7 @@
                                 android:id="@+id/stat_tunnel_label"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="TUNNEL"
+                                android:text="@string/controls_tunnel"
                                 android:textColor="@color/v_text_muted"
                                 android:textSize="9sp"
                                 android:fontFamily="sans"
@@ -218,7 +218,7 @@
                                 android:id="@+id/stat_storage_label"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="STORAGE"
+                                android:text="@string/controls_storage"
                                 android:textColor="@color/v_text_muted"
                                 android:textSize="9sp"
                                 android:fontFamily="sans"
@@ -244,7 +244,7 @@
                     style="@style/VirtroidText.SectionHeading"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="SESSION PARAMETERS"
+                    android:text="@string/controls_session_parameters"
                     android:layout_marginStart="8dp"
                     android:layout_marginTop="0dp"
                     android:layout_marginBottom="12dp" />
@@ -276,13 +276,13 @@
                             style="@style/VirtroidText.CardTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Build &amp; Runtime" />
+                            android:text="@string/controls_build_info_title" />
                         <TextView
                             android:id="@+id/controlsBuildBodyText"
                             style="@style/VirtroidText.Body.Compact"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Runtime details"
+                            android:text="Device details"
                             android:layout_marginTop="4dp" />
                     </LinearLayout>
                 </LinearLayout>
@@ -558,14 +558,14 @@
                             style="@style/VirtroidText.CardTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Physical Camera Photo Import" />
+                            android:text="Camera Import" />
                         <TextView
                             android:layout_marginEnd="24dp"
                             android:id="@+id/item_camera_passthrough_subtitle"
                             style="@style/VirtroidText.Body.Compact"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Inject local camera to cloud"
+                            android:text="Send photos from this phone\'s camera"
                             android:layout_marginTop="4dp" />
                     </LinearLayout>
                     <io.virtroid.client.ui.TickSwitch
@@ -607,14 +607,14 @@
                             style="@style/VirtroidText.CardTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Console Logs" />
+                            android:text="@string/controls_logs_title" />
                         <TextView
                             android:layout_marginEnd="24dp"
                             android:id="@+id/item_console_logs_subtitle"
                             style="@style/VirtroidText.Body.Compact"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Boot &amp; network events"
+                            android:text="@string/controls_logs_body"
                             android:layout_marginTop="4dp" />
                     </LinearLayout>
                     <ImageView

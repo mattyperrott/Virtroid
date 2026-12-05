@@ -383,16 +383,16 @@ class NotificationRelayService : Service() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
         if (manager.getNotificationChannel(STATUS_CHANNEL_ID) == null) {
             manager.createNotificationChannel(
-                NotificationChannel(STATUS_CHANNEL_ID, "Notification relay", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Keeps Virtroid connected for runtime notification delivery"
+                NotificationChannel(STATUS_CHANNEL_ID, "Notification connection", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Keeps Virtroid connected so your cloud phones' notifications arrive"
                     setShowBadge(false)
                 },
             )
         }
         if (manager.getNotificationChannel(EVENTS_CHANNEL_ID) == null) {
             manager.createNotificationChannel(
-                NotificationChannel(EVENTS_CHANNEL_ID, "Runtime notifications", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "Metadata-only notifications forwarded from Virtroid runtimes"
+                NotificationChannel(EVENTS_CHANNEL_ID, "Cloud phone notifications", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "Notifications from your cloud phones, without message text"
                 },
             )
         }
@@ -410,8 +410,8 @@ class NotificationRelayService : Service() {
         )
         return Notification.Builder(this, STATUS_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_phone)
-            .setContentTitle("Virtroid notification relay")
-            .setContentText("Listening for metadata-only runtime notifications")
+            .setContentTitle("Virtroid notifications")
+            .setContentText("Listening for notifications from your cloud phones")
             .setCategory(Notification.CATEGORY_SERVICE)
             .setOngoing(true)
             .setShowWhen(false)
@@ -511,7 +511,7 @@ class NotificationRelayService : Service() {
                 true
             } catch (error: IllegalStateException) {
                 AppLogStore.get(appContext).info(
-                    "Runtime notifications resume when Virtroid is next opened: Android doesn't let it start the relay from the background.",
+                    "Cloud phone notifications resume when Virtroid is next opened: Android doesn't let it start the relay from the background.",
                     "notifications",
                 )
                 false
