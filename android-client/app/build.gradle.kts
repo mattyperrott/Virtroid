@@ -198,6 +198,7 @@ tasks.matching { it.name in releaseArtifactTaskNames }.configureEach {
 extra["releaseExportedComponents"] = setOf("io.virtroid.client.LauncherActivity")
 extra["releasePermissions"] = setOf(
     "android.permission.INTERNET",
+    "android.permission.ACCESS_NETWORK_STATE", // the notification relay waits for a network (RelayNetworkWatcher)
     "android.permission.REQUEST_INSTALL_PACKAGES", // installing its own signed updates (AppUpdater)
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_DATA_SYNC", // the viewer's stream
