@@ -13,6 +13,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import io.virtroid.client.LauncherActivity
@@ -26,10 +27,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -40,7 +50,6 @@ import java.io.IOException
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
@@ -51,11 +60,23 @@ class NotificationRelayService : Service() {
     private val relayKeyStore = NotificationRelayKeyStore()
     private val encryptionStore by lazy { PushEncryptionKeyStore(this) }
     private val logs by lazy { AppLogStore.get(this) }
+    private val networkWatcher by lazy { RelayNetworkWatcher(this) }
     private var streamJob: Job? = null
 
+    /**
+     * The stream being read, the network it was opened on, and the
+     * reconnect requests there had been when it was opened.
+     */
+    private class OpenStream(val call: Call, val networkId: Long?, val requests: Int)
+
+    /** Thrown when this service closed the stream itself, to open a new one. */
+    private class StreamDropped : IOException("stream closed to reconnect")
+
     @Volatile
-    private var activeCall: Call? = null
-    private val intentionalReconnect = AtomicBoolean(false)
+    private var openStream: OpenStream? = null
+
+    /** Counts reconnect requests, so one can cut a wait short. */
+    private val reconnectRequests = MutableStateFlow(0)
 
     override fun onCreate() {
         super.onCreate()
@@ -70,24 +91,25 @@ class NotificationRelayService : Service() {
                 0
             },
         )
+        networkWatcher.start()
+        dropStreamWhenNetworkMoves()
         startStreamLoop()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_RECONNECT) {
-            activeCall?.let { call ->
-                intentionalReconnect.set(true)
-                call.cancel()
-            }
+            reconnectRequests.update { it + 1 }
+            dropStreamIfStale()
         }
         startStreamLoop()
         return START_STICKY
     }
 
     override fun onDestroy() {
-        activeCall?.cancel()
         streamJob?.cancel()
         scope.coroutineContext[Job]?.cancel()
+        openStream?.call?.cancel()
+        networkWatcher.stop()
         super.onDestroy()
     }
 
@@ -96,50 +118,138 @@ class NotificationRelayService : Service() {
     private fun startStreamLoop() {
         if (streamJob?.isActive == true) return
         streamJob = scope.launch {
-            var retryDelayMs = INITIAL_RETRY_DELAY_MS
-            var consecutiveFailures = 0
+            val policy = RelayReconnectPolicy()
+            var settle = false
             while (currentCoroutineContext().isActive) {
                 val identity = identityStore.load()
                 if (identity == null) {
                     stopSelf()
                     return@launch
                 }
-                // A stream that got going and later broke (a read timeout on a
-                // dead connection, say) starts the backoff over, like one
-                // that ended cleanly.
-                var established = false
-                runCatching { consumeStream(identity) { established = true } }
-                    .onSuccess {
-                        retryDelayMs = INITIAL_RETRY_DELAY_MS
-                        consecutiveFailures = 0
-                    }
-                    .onFailure { error ->
-                        val expectedReconnect = intentionalReconnect.getAndSet(false)
-                        if (currentCoroutineContext().isActive && error !is InterruptedException && !expectedReconnect) {
-                            consecutiveFailures++
-                            if (consecutiveFailures == 3 || (consecutiveFailures > 3 && consecutiveFailures % 10 == 0)) {
-                                logs.warn("Notification relay reconnecting: ${error.message}", "notifications")
-                            }
-                        }
-                    }
-                if (established) {
-                    retryDelayMs = INITIAL_RETRY_DELAY_MS
-                    consecutiveFailures = 0
+                if (!networkWatcher.state.value.usable) {
+                    // No network, or Android is keeping it from Virtroid: no
+                    // attempt can work until that changes.
+                    awaitUsableNetwork()
+                    policy.onNetworkChanged()
+                    settle = true
                 }
+                if (settle) {
+                    // A network that has just appeared may not have its routes
+                    // and DNS in place yet, and phones that all got their
+                    // network back at once shouldn't all call in the same
+                    // second. Then look at the network again.
+                    settle = false
+                    delay(SETTLE_DELAY_MS / 2 + Random.nextLong(SETTLE_DELAY_MS))
+                    continue
+                }
+
+                val atStart = networkWatcher.state.value
+                val requestsAtStart = reconnectRequests.value
+                var opened = false
+                val error = runCatching {
+                    consumeStream(identity, atStart.id, requestsAtStart) { opened = true }
+                }.exceptionOrNull()
                 if (!currentCoroutineContext().isActive) return@launch
-                // Jitter, so phones that lost the server together don't all
-                // come back in the same second.
-                delay(retryDelayMs / 2 + Random.nextLong(retryDelayMs))
-                retryDelayMs = (retryDelayMs * 2).coerceAtMost(MAX_RETRY_DELAY_MS)
+                if (opened || error == null) {
+                    // A stream that got going and later broke (a read timeout
+                    // on a dead connection, say) starts over, like one that
+                    // ended cleanly.
+                    policy.onConnected()
+                }
+                if (error is StreamDropped) {
+                    // Closed here because the network moved or a reconnect was
+                    // asked for: open the next one now.
+                    policy.onNetworkChanged()
+                    settle = true
+                    continue
+                }
+                if (error != null && !opened && error !is InterruptedException) {
+                    val atEnd = networkWatcher.state.value
+                    policy.onFailure(SystemClock.elapsedRealtime(), atStart, atEnd)?.let { outageMs ->
+                        val minutes = TimeUnit.MILLISECONDS.toMinutes(outageMs)
+                        logs.warn("Notification relay can't reach the server ($minutes min so far): ${error.message}", "notifications")
+                    }
+                }
+                if (waitBeforeRetry(policy.nextDelayMs(Random), atStart, requestsAtStart)) {
+                    policy.onNetworkChanged()
+                    settle = true
+                }
             }
         }
     }
 
-    private fun consumeStream(identity: NotificationRelayIdentityStore.RelayIdentity, onEstablished: () -> Unit) {
-        val path = "/api/v1/me/notification-stream"
-        val request = signedRequest(identity, path, "GET")
-        val call = STREAM_CLIENT.newCall(request)
-        activeCall = call
+    /**
+     * Waits for a network the relay can use. If Android keeps the network
+     * from Virtroid for a while, says so once: no notification can arrive
+     * until that changes, and only a setting on the phone changes it.
+     */
+    private suspend fun awaitUsableNetwork() = coroutineScope {
+        val notice = launch {
+            networkWatcher.state
+                .map { it.id != null && it.blocked }
+                .distinctUntilChanged()
+                .collectLatest { blocked ->
+                    if (blocked) {
+                        delay(BLOCKED_NOTICE_AFTER_MS)
+                        logs.logCoalesced(
+                            level = AppLogLevel.WARN,
+                            message = BLOCKED_NOTICE,
+                            source = "notifications",
+                            windowMs = BLOCKED_NOTICE_WINDOW_MS,
+                        )
+                    }
+                }
+        }
+        networkWatcher.state.first { it.usable }
+        notice.cancel()
+    }
+
+    /**
+     * Waits [delayMs], or less if a new way to the server appears or a
+     * reconnect is asked for first. Returns whether it was cut short.
+     */
+    private suspend fun waitBeforeRetry(delayMs: Long, atStart: RelayNetwork, requestsAtStart: Int): Boolean =
+        withTimeoutOrNull(delayMs) {
+            combine(networkWatcher.state, reconnectRequests) { network, requests ->
+                network.isNewWayFrom(atStart) || requests != requestsAtStart
+            }.first { it }
+        } != null
+
+    /**
+     * A stream stays on the network it was opened on. When the phone moves
+     * to another network, loses it, or Android blocks it, close the stream
+     * at once and open another, instead of learning it from a read timeout.
+     */
+    private fun dropStreamWhenNetworkMoves() {
+        scope.launch {
+            networkWatcher.state
+                .map { it.id to it.blocked }
+                .distinctUntilChanged()
+                .collect { dropStreamIfStale() }
+        }
+    }
+
+    private fun dropStreamIfStale() {
+        val stream = openStream ?: return
+        val network = networkWatcher.state.value
+        if (network.id != stream.networkId || network.blocked || reconnectRequests.value != stream.requests) {
+            stream.call.cancel()
+        }
+    }
+
+    /** Reads the stream until the server ends it; throws when it fails. */
+    private fun consumeStream(
+        identity: NotificationRelayIdentityStore.RelayIdentity,
+        networkId: Long?,
+        requests: Int,
+        onEstablished: () -> Unit,
+    ) {
+        val call = STREAM_CLIENT.newCall(signedRequest(identity, STREAM_PATH, "GET"))
+        val stream = OpenStream(call, networkId, requests)
+        openStream = stream
+        // The network may have moved, or a reconnect been asked for, while
+        // the request was being signed.
+        dropStreamIfStale()
         try {
             call.execute().use { response ->
                 if (!response.isSuccessful) throw IOException("stream HTTP ${response.code}")
@@ -158,8 +268,13 @@ class NotificationRelayService : Service() {
                     }
                 }
             }
+        } catch (error: IOException) {
+            // Only this service cancels the call (onDestroy aside, where the
+            // loop stops anyway).
+            if (call.isCanceled()) throw StreamDropped()
+            throw error
         } finally {
-            if (activeCall === call) activeCall = null
+            if (openStream === stream) openStream = null
         }
     }
 
@@ -454,8 +569,13 @@ class NotificationRelayService : Service() {
         private const val MAX_TITLE_CHARS = 200
         private const val MAX_SECURITY_SUMMARY_CHARS = 200
         private const val SECURITY_EVENT_KIND = "security_notice"
-        private const val INITIAL_RETRY_DELAY_MS = 2_000L
-        private const val MAX_RETRY_DELAY_MS = 60_000L
+        private const val STREAM_PATH = "/api/v1/me/notification-stream"
+        private const val SETTLE_DELAY_MS = 1_000L
+        private const val BLOCKED_NOTICE_AFTER_MS = 60_000L
+        private const val BLOCKED_NOTICE_WINDOW_MS = 6 * 60 * 60 * 1_000L
+        private const val BLOCKED_NOTICE =
+            "Cloud phone notifications are paused: Android is blocking Virtroid's internet access in the background. " +
+                "Check that Virtroid's battery use is Unrestricted and that Data Saver isn't limiting it."
         private val PACKAGE_PATTERN = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$")
         private const val SEALED_EVENT_VERSION = 2
         private val EXPECTED_SEALED_EVENT_KEYS = setOf("version", "event_id", "runtime_id", "sealed")
