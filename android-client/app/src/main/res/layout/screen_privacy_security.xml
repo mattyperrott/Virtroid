@@ -9,24 +9,13 @@
 
     <LinearLayout
         android:id="@+id/privacyHeader"
-        android:layout_width="match_parent"
-        android:layout_height="112dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="24dp"
-        android:paddingTop="48dp"
-        android:paddingEnd="24dp"
-        android:paddingBottom="16dp">
+        style="@style/VirtroidTopBar">
 
         <ImageButton
             android:id="@+id/privacyBackButton"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:background="@drawable/bg_surface_circle"
+            style="@style/VirtroidTopBarButton"
             android:contentDescription="@string/controls_back"
-            android:padding="12dp"
-            android:src="@drawable/ic_arrow_back"
-            app:tint="@color/v_text_primary" />
+            android:src="@drawable/ic_arrow_back" />
 
         <TextView
             style="@style/VirtroidText.NavTitle"
@@ -41,10 +30,7 @@
             android:layout_height="44dp" />
     </LinearLayout>
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/v_border" />
+    <View style="@style/VirtroidTopBarDivider" />
 
     <ScrollView
         android:id="@+id/privacyScroll"
@@ -102,7 +88,6 @@
                         <TextView
                             android:id="@+id/appLockStatusValue"
                             style="@style/VirtroidTelemetryValueBox"
-                            android:textColor="@color/v_accent"
                             android:text="@string/privacy_telemetry_secured" />
                     </LinearLayout>
 
@@ -209,12 +194,7 @@
                 android:orientation="vertical">
 
                 <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="72dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp">
+                    style="@style/VirtroidSettingsRow.TwoLine">
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -244,12 +224,7 @@
                 <View style="@style/VirtroidSettingsDivider" />
 
                 <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="72dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp">
+                    style="@style/VirtroidSettingsRow.TwoLine">
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -280,12 +255,7 @@
 
                 <LinearLayout
                     android:id="@+id/autoLockTimerRow"
-                    android:layout_width="match_parent"
-                    android:layout_height="64dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp">
+                    style="@style/VirtroidSettingsRow">
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -315,12 +285,7 @@
                 <View style="@style/VirtroidSettingsDivider" />
 
                 <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="64dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp">
+                    style="@style/VirtroidSettingsRow">
 
                     <TextView
                         style="@style/VirtroidSettingsTitle"
@@ -340,12 +305,7 @@
 
                 <LinearLayout
                     android:id="@+id/failedAttemptsRow"
-                    android:layout_width="match_parent"
-                    android:layout_height="64dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp">
+                    style="@style/VirtroidSettingsRow">
 
                     <TextView
                         style="@style/VirtroidSettingsTitle"
@@ -381,14 +341,9 @@
 
                 <LinearLayout
                     android:id="@+id/appPermissionsRow"
-                    android:layout_width="match_parent"
-                    android:layout_height="72dp"
+                    style="@style/VirtroidSettingsRow.TwoLine"
                     android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp">
+                    android:focusable="true">
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -417,12 +372,7 @@
                 <View style="@style/VirtroidSettingsDivider" />
 
                 <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="76dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp">
+                    style="@style/VirtroidSettingsRow.TwoLine">
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -457,14 +407,9 @@
 
             <LinearLayout
                 android:id="@+id/uiInactivityTimeoutRow"
-                android:layout_width="match_parent"
-                android:layout_height="64dp"
+                style="@style/VirtroidSettingsRow"
                 android:layout_marginTop="12dp"
-                android:background="@drawable/bg_settings_section"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp">
+                android:background="@drawable/bg_settings_section">
 
                 <TextView
                     style="@style/VirtroidSettingsTitle"
@@ -503,12 +448,7 @@
                 android:orientation="vertical">
 
                 <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="68dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp">
+                    style="@style/VirtroidSettingsRow.TwoLine">
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -561,17 +501,9 @@
 
                 <LinearLayout
                     android:id="@+id/operatorVisibilityRow"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:minHeight="72dp"
+                    style="@style/VirtroidSettingsRow.TwoLine"
                     android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="16dp"
-                    android:paddingTop="14dp"
-                    android:paddingEnd="16dp"
-                    android:paddingBottom="14dp">
+                    android:focusable="true">
 
                     <LinearLayout
                         android:layout_width="0dp"

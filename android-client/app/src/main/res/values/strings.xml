@@ -510,10 +510,10 @@
     <string name="provisioning_active_detail">waiting for your password_</string>
     <string name="unlock_title">Unlock Virtroid</string>
     <string name="unlock_subtitle">Your data on this phone is encrypted</string>
-    <string name="unlock_use_passphrase">USE PASSPHRASE INSTEAD</string>
     <string name="unlock_use_keyboard">USE KEYBOARD INSTEAD</string>
     <string name="unlock_use_pin_pad">USE PIN PAD</string>
     <string name="unlock_enter_passphrase">Enter passphrase</string>
+    <string name="unlock_enter_passcode">Enter Passcode</string>
     <string name="unlock_continue">Unlock</string>
     <string name="unlock_with_fingerprint">Unlock with fingerprint</string>
     <string name="lock_pin_progress">%1$d of %2$d PIN digits entered</string>
@@ -575,7 +575,7 @@
     <string name="privacy_ui_inactivity_timeout">Close Viewer When Idle</string>
     <string name="privacy_data_cache_hygiene">Data &amp; Cache</string>
     <string name="privacy_auto_clear_clipboard">Auto-clear Clipboard</string>
-    <string name="privacy_auto_clear_clipboard_body">Wipes what you copy here soon after. If you\'re away in another app, the whole clipboard is wiped after about 10 minutes.</string>
+    <string name="privacy_auto_clear_clipboard_body">Clears what you copy here within 10 minutes.</string>
     <string name="privacy_force_clear_cache">Force Clear Local Cache Now</string>
     <string name="privacy_cache_cleared">Local cache cleared</string>
     <string name="privacy_cache_clear_failed">Some cache items could not be cleared</string>

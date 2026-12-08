@@ -27,7 +27,7 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="24dp"
-            android:paddingTop="30dp"
+            android:paddingTop="10dp"
             android:paddingEnd="24dp"
             android:paddingBottom="30dp">
 
@@ -48,15 +48,17 @@
                     style="@style/VirtroidText.SectionHeading"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="6dp"
-                    android:text="@string/home_secure_client" />
+                    android:layout_marginBottom="5dp"
+                    android:text="@string/home_secure_client"
+                    android:textSize="11sp" />
 
                 <TextView
                     android:id="@+id/text_title"
                     style="@style/VirtroidText.ScreenTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/home_title" />
+                    android:text="@string/home_title"
+                    android:textSize="22sp" />
 
             </LinearLayout>
 

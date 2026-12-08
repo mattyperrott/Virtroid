@@ -5,11 +5,14 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.ViewConfiguration
+import androidx.core.graphics.withClip
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import com.google.android.material.button.MaterialButton
@@ -33,6 +36,8 @@ class HoldButton @JvmOverloads constructor(
     private val progress = HoldProgress(HOLD_MS, DRAIN_MS)
     private val fill = Paint().apply { color = context.getColor(R.color.v_danger) }
     private val onFill = context.getColor(R.color.v_bg)
+    private val track = Path()
+    private val trackBox = RectF()
     private var mustHold = false
     private var lastFrameMs = 0L
     private var ticks = 0
@@ -106,7 +111,11 @@ class HoldButton @JvmOverloads constructor(
         lastFrameMs = now
 
         val edge = width * progress.level
-        canvas.drawRect(0f, insetTop.toFloat(), edge, (height - insetBottom).toFloat(), fill)
+        // The fill keeps to the button's rounded corners.
+        trackBox.set(0f, insetTop.toFloat(), width.toFloat(), (height - insetBottom).toFloat())
+        track.rewind()
+        track.addRoundRect(trackBox, cornerRadius.toFloat(), cornerRadius.toFloat(), Path.Direction.CW)
+        canvas.withClip(track) { drawRect(0f, trackBox.top, edge, trackBox.bottom, fill) }
         super.onDraw(canvas)
         drawLabelOnFill(canvas, edge)
 

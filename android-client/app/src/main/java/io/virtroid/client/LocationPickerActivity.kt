@@ -51,6 +51,8 @@ class LocationPickerActivity : AppCompatActivity() {
         enableSecureWindow()
         binding = ScreenLocationPickerBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        // A floating sheet: its rounded corners clip what it holds.
+        binding.locationPickerRoot.clipToOutline = true
         binding.locationOptionsCard.clipToOutline = true
         binding.locationResultsCard.clipToOutline = true
         WindowCompat.setDecorFitsSystemWindows(window, false)

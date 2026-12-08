@@ -128,9 +128,10 @@ class MainActivity : AppCompatActivity() {
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.mainContentLayout) { view, insets ->
             val bars = insets.getInsets(SafeArea.bars())
+            // The header's own padding spaces it from the top.
             view.updatePadding(
                 left = 24 + bars.left,
-                top = 76 + bars.top,
+                top = bars.top,
                 right = 24 + bars.right,
                 bottom = 112 + bars.bottom,
             )
@@ -530,10 +531,6 @@ class MainActivity : AppCompatActivity() {
             },
         )
         VirtroidMotion.setStatusPulse(cardBinding.runtimeStatusDot, isLive || isBusy || isLocallyStopping)
-        VirtroidMotion.changeTint(
-            cardBinding.runtimeIcon,
-            getColor(if (isLive) R.color.v_accent else R.color.v_text_muted),
-        )
         cardBinding.root.strokeColor = getColor(if (isLive) R.color.v_border else R.color.v_border)
 
         cardBinding.runtimeStatOneValue.text = runtime.hardwareLabel()
@@ -559,13 +556,15 @@ class MainActivity : AppCompatActivity() {
                 ) { startActivity(SystemLogsActivity.createIntent(this)) }
             }
         }
+        // Off, the card is only its name, with Settings and Start beside it. On,
+        // its stats and Connect show under the name, and Stop takes Start's
+        // place. Deleting a phone is in its settings.
+        cardBinding.runtimeStatsRow.isVisible = isLive
         cardBinding.liveRuntimeActionRow.isVisible = isLive
-        cardBinding.connectRuntimeButton.isVisible = isLive
-        cardBinding.liveDeleteRuntimeButton.isVisible = isLive
-        cardBinding.liveRuntimeControlsButton.isVisible = isLive
-        cardBinding.liveRuntimeControlsButton.isEnabled = isLive
-        cardBinding.runtimeActionRow.isVisible = !isLive
+        cardBinding.startRuntimeButton.isVisible = !isLive
+        cardBinding.stopRuntimeButton.isVisible = isLive
         val provisioningMilestone = cardState.milestone
+        cardBinding.runtimeProvisioningFrame.isVisible = isLive || provisioningMilestone != null
         if (provisioningMilestone != null) {
             showRuntimeProvisioning(cardBinding, provisioningMilestone)
         } else {
@@ -577,8 +576,15 @@ class MainActivity : AppCompatActivity() {
         // press animation owns the alpha, so the colours mute it instead.
         val startBlockedByAccount = latestEntitlement?.canStartRuntime == false
         cardBinding.startRuntimeButton.isEnabled = actionsEnabled && (state?.canStart ?: true)
+        // The text colour is the spinner's while it starts.
         cardBinding.startRuntimeButton.setTextColor(
-            getColor(if (startBlockedByAccount) R.color.v_text_muted else R.color.v_text_primary),
+            getColor(if (startBlockedByAccount) R.color.v_text_muted else R.color.v_accent),
+        )
+        cardBinding.startRuntimeButton.backgroundTintList = ColorStateList.valueOf(
+            getColor(if (startBlockedByAccount) R.color.v_neutral_button_fill else R.color.v_accent_button_fill),
+        )
+        cardBinding.startRuntimeButton.strokeColor = ColorStateList.valueOf(
+            getColor(if (startBlockedByAccount) R.color.v_neutral_button_stroke else R.color.v_accent_button_stroke),
         )
         // While it is busy its icon is the spinner, with a colour of its own.
         if (runtime.id != connectingRuntimeId) {
@@ -587,9 +593,8 @@ class MainActivity : AppCompatActivity() {
                 getColor(if (startBlockedByAccount) R.color.v_text_muted else R.color.v_accent),
             )
         }
-        cardBinding.actionControlsButton.isEnabled = actionsEnabled
-        cardBinding.deleteRuntimeButton.isEnabled = actionsEnabled && (state?.canDelete ?: true)
-        cardBinding.liveDeleteRuntimeButton.isEnabled = actionsEnabled && (state?.canDelete ?: true)
+        cardBinding.runtimeSettingsButton.isEnabled = actionsEnabled
+        cardBinding.stopRuntimeButton.isEnabled = actionsEnabled && (state?.canStop ?: true)
 
         cardBinding.connectRuntimeButton.setOnClickListener {
             if (isLocallyStopping) {
@@ -612,28 +617,43 @@ class MainActivity : AppCompatActivity() {
             }
             connectRuntime(runtime)
         }
-        cardBinding.deleteRuntimeButton.setOnClickListener {
-            confirmRuntimeDelete(runtime)
+        cardBinding.stopRuntimeButton.setOnClickListener {
+            confirmRuntimeStop(runtime)
         }
-        cardBinding.liveDeleteRuntimeButton.setOnClickListener {
-            confirmRuntimeDelete(runtime)
-        }
-        cardBinding.actionControlsButton.setOnClickListener {
-            startActivity(ControlsActivity.createIntent(this, runtime.id))
-        }
-        cardBinding.liveRuntimeControlsButton.setOnClickListener {
+        cardBinding.runtimeSettingsButton.setOnClickListener {
             startActivity(ControlsActivity.createIntent(this, runtime.id))
         }
     }
 
-    private fun confirmRuntimeDelete(runtime: RuntimeSummary) {
+    private fun confirmRuntimeStop(runtime: RuntimeSummary) {
         showConfirmation(
-            title = getString(R.string.controls_delete_confirm_title),
-            message = getString(R.string.controls_delete_confirm_body),
-            confirmLabel = getString(R.string.hold_action_delete_runtime),
-            holdLabel = getString(R.string.hold_to_delete),
-            onConfirmed = { deleteRuntime(runtime) },
+            title = getString(R.string.controls_stop_now_confirm_title),
+            message = getString(R.string.controls_stop_now_confirm_body),
+            confirmLabel = getString(R.string.controls_stop_now_confirm),
+            onConfirmed = { stopRuntime(runtime) },
         )
+    }
+
+    /**
+     * Stops a running phone from its card, as Stop now on its controls screen
+     * does. Its card then shows it stopping and saving until it is off.
+     */
+    private fun stopRuntime(runtime: RuntimeSummary) {
+        val stopButton = runtimeCards[runtime.id]?.binding?.stopRuntimeButton
+        stopButton?.let { VirtroidMotion.setBusy(it, true) }
+        mutateRuntime(getString(R.string.status_stopping_runtime)) {
+            try {
+                val accountId = requireAccountId() ?: return@mutateRuntime
+                val deviceId = requireDeviceId() ?: return@mutateRuntime
+                val blobAccessKey = requireBlobAccessKey(accountId, deviceId)
+                api.stopRuntime(currentBaseUrl(), accountId, deviceId, runtime.id, blobAccessKey)
+                activeSessionStore.loadForRuntime(runtime.id)?.let { activeSessionStore.clear() }
+                markRuntimeLocallyStopping(runtime.id)
+                appLogs.info("Runtime stop requested from its card", "runtime")
+            } finally {
+                stopButton?.let { VirtroidMotion.setBusy(it, false) }
+            }
+        }
     }
 
     private fun deleteRuntime(runtime: RuntimeSummary) {

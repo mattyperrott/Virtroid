@@ -35,11 +35,7 @@ object Notice {
             maxLines = 4
             setTextColor(activity.getColor(R.color.v_text_primary))
             setPadding(activity.dp(16), activity.dp(10), activity.dp(16), activity.dp(10))
-            background = GradientDrawable().apply {
-                cornerRadius = activity.dp(14).toFloat()
-                setColor(activity.getColor(R.color.v_surface_light))
-                setStroke(activity.dp(1), activity.getColor(R.color.v_border))
-            }
+            background = backing(activity, R.color.v_surface_light, edge = R.color.v_border)
         }
         present(activity, view, message)
     }
@@ -56,7 +52,7 @@ object Notice {
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(activity.getColor(R.color.v_bg))
             setPadding(activity.dp(16), activity.dp(10), activity.dp(16), activity.dp(10))
-            setBackgroundColor(activity.getColor(R.color.v_danger))
+            background = backing(activity, R.color.v_danger)
         }
         present(activity, view, message)
     }
@@ -75,7 +71,7 @@ object Notice {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(activity.dp(16), activity.dp(4), activity.dp(4), activity.dp(4))
-            setBackgroundColor(activity.getColor(R.color.v_danger))
+            background = backing(activity, R.color.v_danger)
         }
         view.addView(
             TextView(activity).apply {
@@ -122,7 +118,7 @@ object Notice {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(activity.dp(14), activity.dp(10), activity.dp(18), activity.dp(10))
-            setBackgroundColor(activity.getColor(R.color.v_accent))
+            background = backing(activity, R.color.v_accent)
             addView(
                 ImageView(activity).apply {
                     setImageResource(R.drawable.ic_check)
@@ -143,6 +139,13 @@ object Notice {
         }
         present(activity, view, message, atTop = true)
         VirtroidMotion.popIn(view.getChildAt(0))
+    }
+
+    /** A notice's colour, with the corners of the app's cards. */
+    private fun backing(activity: Activity, color: Int, edge: Int? = null) = GradientDrawable().apply {
+        cornerRadius = activity.resources.getDimension(R.dimen.radius_large)
+        setColor(activity.getColor(color))
+        edge?.let { setStroke(activity.dp(1), activity.getColor(it)) }
     }
 
     private fun present(

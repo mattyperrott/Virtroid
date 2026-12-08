@@ -38,6 +38,50 @@
         <item name="android:letterSpacing">0</item>
     </style>
 
+    <!-- A second line under a NavTitle. -->
+    <style name="VirtroidText.NavSubtitle" parent="VirtroidText">
+        <item name="android:textColor">@color/v_text_muted</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
+    <!--
+    The bar across the top of a screen opened from another: a back or close
+    button, a centred NavTitle, and a button or 44dp Space on the right so the
+    title stays centred. Each screen's root already pads for the status bar and
+    cutout, so the bar adds none of its own; 64dp tall unless its title has a
+    second line that needs more. Follow it with a VirtroidTopBarDivider.
+    -->
+    <style name="VirtroidTopBar">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">64dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:paddingStart">24dp</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingEnd">24dp</item>
+        <item name="android:paddingBottom">10dp</item>
+    </style>
+
+    <style name="VirtroidTopBarButton">
+        <item name="android:layout_width">44dp</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="android:background">@drawable/bg_surface_circle</item>
+        <item name="android:padding">12dp</item>
+        <item name="tint">@color/v_text_primary</item>
+    </style>
+
+    <!-- A right-hand action, drawn without the circle. -->
+    <style name="VirtroidTopBarButton.Plain">
+        <item name="android:background">@drawable/bg_transparent</item>
+    </style>
+
+    <style name="VirtroidTopBarDivider">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">1dp</item>
+        <item name="android:background">@color/v_border</item>
+    </style>
+
     <style name="VirtroidText.SectionHeading" parent="VirtroidText">
         <item name="android:letterSpacing">0.10</item>
         <item name="android:textAllCaps">true</item>
@@ -111,7 +155,7 @@
         <item name="android:textSize">14sp</item>
         <item name="android:textStyle">bold</item>
         <item name="backgroundTint">@color/v_accent</item>
-        <item name="cornerRadius">0dp</item>
+        <item name="cornerRadius">@dimen/radius_medium</item>
         <item name="elevation">0dp</item>
         <item name="rippleColor">@color/v_accent_soft</item>
     </style>
@@ -129,11 +173,57 @@
         <item name="android:textSize">14sp</item>
         <item name="android:textStyle">bold</item>
         <item name="backgroundTint">@color/v_surface_2</item>
-        <item name="cornerRadius">0dp</item>
+        <item name="cornerRadius">@dimen/radius_medium</item>
         <item name="elevation">0dp</item>
         <item name="rippleColor">@color/v_border_soft</item>
         <item name="strokeColor">@color/v_border</item>
         <item name="strokeWidth">1dp</item>
+    </style>
+
+    <!--
+    A square button that is only an icon: a see-through fill of its colour under
+    a faint edge, with the icon in full colour. A MaterialButton, so
+    VirtroidMotion.setBusy can swap the icon for a spinner (in textColor).
+    -->
+    <style name="VirtroidIconButton" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:layout_width">44dp</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:padding">0dp</item>
+        <item name="android:stateListAnimator">@animator/v_button_press_scale</item>
+        <item name="cornerRadius">@dimen/radius_medium</item>
+        <item name="elevation">0dp</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconPadding">0dp</item>
+        <item name="iconSize">20dp</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+
+    <style name="VirtroidIconButton.Neutral">
+        <item name="android:textColor">@color/v_text_primary</item>
+        <item name="backgroundTint">@color/v_neutral_button_fill</item>
+        <item name="iconTint">@color/v_text_primary</item>
+        <item name="rippleColor">@color/v_border</item>
+        <item name="strokeColor">@color/v_neutral_button_stroke</item>
+    </style>
+
+    <style name="VirtroidIconButton.Accent">
+        <item name="android:textColor">@color/v_accent</item>
+        <item name="backgroundTint">@color/v_accent_button_fill</item>
+        <item name="iconTint">@color/v_accent</item>
+        <item name="rippleColor">@color/v_accent_soft</item>
+        <item name="strokeColor">@color/v_accent_button_stroke</item>
+    </style>
+
+    <style name="VirtroidIconButton.Danger">
+        <item name="android:textColor">@color/v_danger</item>
+        <item name="backgroundTint">@color/v_danger_soft</item>
+        <item name="iconTint">@color/v_danger</item>
+        <item name="rippleColor">@color/v_danger_soft</item>
+        <item name="strokeColor">@color/v_danger_button_stroke</item>
     </style>
 
     <style name="VirtroidStatusCheck">
@@ -202,47 +292,6 @@
             name="android:textSize">
             24sp
         </item>
-        <item name="android:translationY">-1dp</item>
-    </style>
-    <style
-        name="VirtroidPinLetters">
-        <item
-            name="android:layout_width">
-            match_parent
-        </item>
-        <item
-            name="android:layout_height">
-            wrap_content
-        </item>
-        <item
-            name="android:layout_gravity">
-            bottom|center_horizontal
-        </item>
-        <item
-            name="android:layout_marginBottom">
-            17dp
-        </item>
-        <item
-            name="android:fontFamily">
-            sans
-        </item>
-        <item
-            name="android:gravity">
-            center
-        </item>
-        <item
-            name="android:includeFontPadding">
-            false
-        </item>
-        <item
-            name="android:textColor">
-            @color/v_text_dim
-        </item>
-        <item
-            name="android:textSize">
-            10sp
-        </item>
-        <item name="android:translationY">-1dp</item>
     </style>
 
     <style name="VirtroidSectionLabel">
@@ -305,6 +354,28 @@
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">1dp</item>
         <item name="android:background">@color/v_border_soft</item>
+    </style>
+
+    <!--
+    A row in a settings card. It grows with its text rather than having a fixed
+    height, so a subtitle that wraps (larger font, narrow phone) isn't clipped.
+    The padding is only what's left once a 48dp switch fills a 64dp row.
+    -->
+    <style name="VirtroidSettingsRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">64dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:paddingBottom">8dp</item>
+    </style>
+
+    <!-- A row with a title and a subtitle under it. -->
+    <style name="VirtroidSettingsRow.TwoLine">
+        <item name="android:minHeight">72dp</item>
     </style>
 
     <style name="VirtroidSettingsTitle">

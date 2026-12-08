@@ -9,7 +9,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.ActivityOptions
 import android.content.res.ColorStateList
-import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.TransitionDrawable
 import android.os.Build
@@ -99,7 +99,12 @@ object VirtroidMotion {
     fun keyFeedback(view: View, label: TextView? = null) {
         val accent = view.context.getColor(R.color.v_accent)
         val rest = label?.currentTextColor ?: accent
-        val light = ColorDrawable(accent).apply { alpha = 0 }
+        // Rounded like the keys it lights.
+        val light = GradientDrawable().apply {
+            cornerRadius = view.resources.getDimension(R.dimen.radius_medium)
+            setColor(accent)
+            alpha = 0
+        }
         view.foreground = light
         view.setTag(R.id.motion_key, true)
         fun show(level: Float) {

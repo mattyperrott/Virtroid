@@ -20,8 +20,13 @@
     <dimen name="space_36">36dp</dimen>
     <dimen name="space_40">40dp</dimen>
     <dimen name="space_48">48dp</dimen>
-    <dimen name="card_radius">0dp</dimen>
-    <dimen name="card_radius_large">0dp</dimen>
+    <!-- Corners: cards, panels, sheets and bars; buttons, fields and tiles;
+         chips and small value boxes. -->
+    <dimen name="radius_large">10dp</dimen>
+    <dimen name="radius_medium">8dp</dimen>
+    <dimen name="radius_small">5dp</dimen>
+    <dimen name="card_radius">@dimen/radius_large</dimen>
+    <dimen name="card_radius_large">@dimen/radius_large</dimen>
     <dimen name="touch_round">0dp</dimen>
     <dimen name="button_height">56dp</dimen>
     <dimen name="button_height_large">60dp</dimen>

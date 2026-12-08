@@ -94,12 +94,9 @@ class ControlsActivity : AppCompatActivity() {
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.controlsRoot) { view, insets ->
             val bars = insets.getInsets(SafeArea.bars())
-            view.updatePadding(
-                left = 24 + bars.left,
-                top = 20 + bars.top,
-                right = 24 + bars.right,
-                bottom = 24 + bars.bottom,
-            )
+            // The top bar and the scroll content keep their own spacing, as on
+            // the other screens with a top bar.
+            view.updatePadding(left = bars.left, top = bars.top, right = bars.right, bottom = bars.bottom)
             insets
         }
 

@@ -9,24 +9,13 @@
 
     <LinearLayout
         android:id="@+id/systemLogsHeader"
-        android:layout_width="match_parent"
-        android:layout_height="112dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="24dp"
-        android:paddingTop="48dp"
-        android:paddingEnd="24dp"
-        android:paddingBottom="16dp">
+        style="@style/VirtroidTopBar">
 
         <ImageButton
             android:id="@+id/systemLogsBackButton"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:background="@drawable/bg_surface_circle"
+            style="@style/VirtroidTopBarButton"
             android:contentDescription="@string/controls_back"
-            android:padding="12dp"
-            android:src="@drawable/ic_arrow_back"
-            app:tint="@color/v_text_primary" />
+            android:src="@drawable/ic_arrow_back" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -57,31 +46,21 @@
 
                 <TextView
                     android:id="@+id/liveCaptureText"
+                    style="@style/VirtroidText.NavSubtitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:fontFamily="sans"
-                    android:includeFontPadding="false"
-                    android:text="@string/system_logs_capturing_live"
-                    android:textColor="@color/v_text_muted"
-                    android:textSize="11sp" />
+                    android:text="@string/system_logs_capturing_live" />
             </LinearLayout>
         </LinearLayout>
 
         <ImageButton
             android:id="@+id/clearLogsButton"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:background="@drawable/bg_transparent"
+            style="@style/VirtroidTopBarButton.Plain"
             android:contentDescription="@string/system_logs_clear"
-            android:padding="12dp"
-            android:src="@drawable/ic_delete"
-            app:tint="@color/v_text_primary" />
+            android:src="@drawable/ic_delete" />
     </LinearLayout>
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/v_border" />
+    <View style="@style/VirtroidTopBarDivider" />
 
     <LinearLayout
         android:id="@+id/systemLogsFilters"

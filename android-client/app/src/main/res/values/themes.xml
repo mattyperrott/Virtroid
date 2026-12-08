@@ -32,9 +32,14 @@
         <item name="textInputStyle">@style/Widget.Virtroid.TextInputLayout</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.Virtroid.MaterialAlertDialog</item>
         <item name="android:windowAnimationStyle">@style/Animation.Virtroid.Window</item>
-        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.Virtroid.Square</item>
-        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.Virtroid.Square</item>
-        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.Virtroid.Square</item>
+        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.Virtroid.Control</item>
+        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.Virtroid.Surface</item>
+        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.Virtroid.Surface</item>
+        <item name="shapeAppearanceCornerExtraSmall">@style/ShapeAppearance.Virtroid.Small</item>
+        <item name="shapeAppearanceCornerSmall">@style/ShapeAppearance.Virtroid.Control</item>
+        <item name="shapeAppearanceCornerMedium">@style/ShapeAppearance.Virtroid.Control</item>
+        <item name="shapeAppearanceCornerLarge">@style/ShapeAppearance.Virtroid.Surface</item>
+        <item name="shapeAppearanceCornerExtraLarge">@style/ShapeAppearance.Virtroid.Surface</item>
     </style>
 
     <style name="ThemeOverlay.Virtroid.MaterialAlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
@@ -42,8 +47,9 @@
         <item name="colorOnSurface">@color/virtroid_on_surface</item>
         <item name="colorOnSurfaceVariant">@color/virtroid_on_surface_variant</item>
         <item name="colorSurfaceContainerHigh">@color/virtroid_card_surface</item>
-        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.Virtroid.Square</item>
-        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.Virtroid.Square</item>
+        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.Virtroid.Surface</item>
+        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.Virtroid.Surface</item>
+        <item name="shapeAppearanceCornerExtraLarge">@style/ShapeAppearance.Virtroid.Surface</item>
     </style>
 
     <style name="Theme.Virtroid.Rise">
@@ -92,7 +98,7 @@
         <item name="android:textColor">@color/virtroid_on_primary</item>
         <item name="backgroundTint">@color/virtroid_primary</item>
         <item name="elevation">0dp</item>
-        <item name="shapeAppearance">@style/ShapeAppearance.Virtroid.Square</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.Virtroid.Control</item>
     </style>
 
     <style name="Widget.Virtroid.PlatformButton" parent="@android:style/Widget.Material.Button">
@@ -112,17 +118,23 @@
         <item name="boxStrokeWidthFocused">0dp</item>
         <item name="android:textColorHint">@color/virtroid_on_surface_muted</item>
         <item name="hintTextColor">@color/virtroid_on_surface_muted</item>
-        <item name="shapeAppearance">@style/ShapeAppearance.Virtroid.Square</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.Virtroid.Control</item>
     </style>
 
-    <style name="ShapeAppearance.Virtroid.Square" parent="ShapeAppearance.Material3.MediumComponent">
+    <!-- Corner sizes from xml_ui_dimens: chips, controls (buttons, fields,
+         tiles) and surfaces (cards, sheets, dialogs). -->
+    <style name="ShapeAppearance.Virtroid.Small" parent="ShapeAppearance.Material3.MediumComponent">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">0dp</item>
+        <item name="cornerSize">@dimen/radius_small</item>
     </style>
 
-    <style name="ShapeAppearance.Virtroid.Pill" parent="ShapeAppearance.Virtroid.Square" />
+    <style name="ShapeAppearance.Virtroid.Control" parent="ShapeAppearance.Virtroid.Small">
+        <item name="cornerSize">@dimen/radius_medium</item>
+    </style>
 
-    <style name="ShapeAppearance.Virtroid.Input" parent="ShapeAppearance.Virtroid.Square" />
+    <style name="ShapeAppearance.Virtroid.Surface" parent="ShapeAppearance.Virtroid.Small">
+        <item name="cornerSize">@dimen/radius_large</item>
+    </style>
 
     <!-- Between screens: along for deeper and back, up for something to fill
          in, towards you for the runtime and for unlocking. -->

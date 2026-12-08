@@ -44,6 +44,9 @@ class SkeletonView @JvmOverloads constructor(
         strokeWidth = density
     }
     private val block = Paint()
+    // Rounded like the card it stands in for, and its parts like chips.
+    private val cardCorner = resources.getDimension(R.dimen.radius_large)
+    private val blockCorner = resources.getDimension(R.dimen.radius_small)
     private val lightAt = Matrix()
     private var light: LinearGradient? = null
     private var animator: ValueAnimator? = null
@@ -146,16 +149,22 @@ class SkeletonView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         card?.let {
-            canvas.drawRect(it, surface)
+            canvas.drawRoundRect(it, cardCorner, cardCorner, surface)
             val inset = density / 2f
-            canvas.drawRect(it.left + inset, it.top + inset, it.right - inset, it.bottom - inset, border)
+            canvas.drawRoundRect(
+                it.left + inset, it.top + inset, it.right - inset, it.bottom - inset,
+                cardCorner - inset, cardCorner - inset, border,
+            )
         }
         val running = animator
         block.shader = if (running == null) null else light?.apply {
             lightAt.setTranslate((-LIGHT_WIDTH + (1f + LIGHT_WIDTH) * running.animatedFraction) * width, 0f)
             setLocalMatrix(lightAt)
         }
-        blocks.forEach { canvas.drawRect(it, block) }
+        blocks.forEach {
+            val corner = minOf(blockCorner, it.height() / 2f)
+            canvas.drawRoundRect(it, corner, corner, block)
+        }
     }
 
     override fun onVisibilityAggregated(isVisible: Boolean) {

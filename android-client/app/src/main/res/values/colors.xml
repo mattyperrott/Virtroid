@@ -53,6 +53,14 @@
     <color name="v_hairline">#14FFFFFF</color>
     <color name="v_black">#000000</color>
     <color name="v_white">#F4F4F5</color>
+    <!-- Square icon buttons: a see-through fill under a faint edge of the
+         same colour. White reads stronger than lime or red, so its edge is
+         fainter. -->
+    <color name="v_neutral_button_fill">#1FF4F4F5</color>
+    <color name="v_neutral_button_stroke">#29F4F4F5</color>
+    <color name="v_accent_button_fill">#33AFD135</color>
+    <color name="v_accent_button_stroke">#40AFD135</color>
+    <color name="v_danger_button_stroke">#40DF7E79</color>
     <color name="v_danger">#DF7E79</color>
     <color name="v_danger_muted">#B3DF7E79</color>
     <color name="v_danger_dim">#99DF7E79</color>

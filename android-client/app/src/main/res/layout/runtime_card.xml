@@ -22,24 +22,9 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <FrameLayout
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="@drawable/bg_surface_light_16">
-
-                <ImageView
-                    android:id="@+id/runtimeIcon"
-                    android:layout_width="26dp"
-                    android:layout_height="26dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_phone"
-                    app:tint="@color/v_accent" />
-            </FrameLayout>
-
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
@@ -77,25 +62,44 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <ImageButton
-                android:id="@+id/liveRuntimeControlsButton"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+            <!-- Start while the phone is off or Stop while it's on, then
+                 Settings. Deleting a phone is in its settings. Play and stop
+                 fill less of their icons than the gear does, so their icons
+                 are drawn larger and the gear's smaller to look even. -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/startRuntimeButton"
+                style="@style/VirtroidIconButton.Accent"
                 android:layout_marginStart="12dp"
-                android:background="@drawable/bg_surface_light_circle"
-                android:contentDescription="@string/runtime_controls"
-                android:padding="13dp"
-                android:src="@drawable/ic_tune"
+                android:contentDescription="@string/runtime_start"
+                app:icon="@drawable/ic_play"
+                app:iconSize="26dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/stopRuntimeButton"
+                style="@style/VirtroidIconButton.Danger"
+                android:layout_marginStart="12dp"
+                android:contentDescription="@string/runtime_stop"
                 android:visibility="gone"
-                app:tint="@color/v_text_muted" />
+                app:icon="@drawable/ic_stop"
+                app:iconSize="26dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/runtimeSettingsButton"
+                style="@style/VirtroidIconButton.Neutral"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@string/runtime_controls"
+                app:icon="@drawable/ic_settings"
+                app:iconSize="18dp" />
 
         </LinearLayout>
 
+        <!-- Shown while the phone is on, or while it starts or stops. -->
         <FrameLayout
             android:id="@+id/runtimeProvisioningFrame"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp">
+            android:layout_marginTop="24dp"
+            android:visibility="gone">
 
             <LinearLayout
                 android:id="@+id/runtimeInteractiveContent"
@@ -214,64 +218,8 @@
                 app:iconGravity="textEnd"
                 app:iconPadding="12dp"
                 app:iconTint="@color/v_bg" />
-
-            <ImageButton
-                android:id="@+id/liveDeleteRuntimeButton"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:layout_marginStart="12dp"
-                android:background="@drawable/bg_red_soft_circle"
-                android:contentDescription="@string/runtime_delete"
-                android:padding="15dp"
-                android:src="@drawable/ic_delete"
-                app:tint="@color/v_danger" />
         </LinearLayout>
 
-        <LinearLayout
-            android:id="@+id/runtimeActionRow"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:visibility="gone">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/startRuntimeButton"
-                style="@style/VirtroidButton.Secondary"
-                android:layout_width="0dp"
-                android:layout_height="56dp"
-                android:layout_weight="1"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:text="@string/runtime_start"
-                app:icon="@drawable/ic_play"
-                app:iconGravity="textStart"
-                app:iconPadding="12dp"
-                app:iconTint="@color/v_accent" />
-
-            <ImageButton
-                android:id="@+id/actionControlsButton"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:layout_marginStart="12dp"
-                android:background="@drawable/bg_surface_light_circle"
-                android:contentDescription="@string/runtime_controls"
-                android:padding="15dp"
-                android:src="@drawable/ic_tune"
-                app:tint="@color/v_text_muted" />
-
-            <ImageButton
-                android:id="@+id/deleteRuntimeButton"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:layout_marginStart="12dp"
-                android:background="@drawable/bg_red_soft_circle"
-                android:contentDescription="@string/runtime_delete"
-                android:padding="15dp"
-                android:src="@drawable/ic_delete"
-                app:tint="@color/v_danger" />
-        </LinearLayout>
             </LinearLayout>
 
             <LinearLayout

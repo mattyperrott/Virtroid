@@ -7,25 +7,13 @@
     android:background="@color/v_bg"
     android:orientation="vertical">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="112dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="24dp"
-        android:paddingTop="48dp"
-        android:paddingEnd="24dp"
-        android:paddingBottom="16dp">
+    <LinearLayout style="@style/VirtroidTopBar">
 
         <ImageButton
             android:id="@+id/walletBackButton"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:background="@drawable/bg_surface_circle"
+            style="@style/VirtroidTopBarButton"
             android:contentDescription="@string/controls_back"
-            android:padding="12dp"
-            android:src="@drawable/ic_arrow_back"
-            app:tint="@color/v_text_primary" />
+            android:src="@drawable/ic_arrow_back" />
 
         <TextView
             style="@style/VirtroidText.NavTitle"
@@ -37,19 +25,12 @@
 
         <ImageButton
             android:id="@+id/walletRefreshButton"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:background="@drawable/bg_transparent"
+            style="@style/VirtroidTopBarButton.Plain"
             android:contentDescription="@string/status_refreshing"
-            android:padding="12dp"
-            android:src="@drawable/ic_refresh"
-            app:tint="@color/v_text_primary" />
+            android:src="@drawable/ic_refresh" />
     </LinearLayout>
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/v_border" />
+    <View style="@style/VirtroidTopBarDivider" />
 
     <ScrollView
         android:layout_width="match_parent"

@@ -3,6 +3,7 @@ package io.virtroid.client
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -179,20 +180,28 @@ class PrivacySecurityActivity : AppCompatActivity() {
             lockConfigured -> getString(R.string.privacy_telemetry_disabled)
             else -> getString(R.string.privacy_telemetry_setup_needed)
         }
-        // Lime only while the lock is actually on.
-        binding.appLockStatusValue.setTextColor(getColor(if (lockEnabled) R.color.v_accent else R.color.v_text_muted))
-        binding.screenshotProtectionValue.text = if (appSettings.blockScreenCapture) {
+        binding.appLockStatusValue.showProtected(lockEnabled)
+        val captureBlocked = appSettings.blockScreenCapture
+        binding.screenshotProtectionValue.text = if (captureBlocked) {
             getString(R.string.privacy_telemetry_active)
         } else {
             getString(R.string.privacy_telemetry_off)
         }
-        binding.trustedDeviceValue.text = if (sessionStore.hasAccess()) {
+        binding.screenshotProtectionValue.showProtected(captureBlocked)
+        val linked = sessionStore.hasAccess()
+        binding.trustedDeviceValue.text = if (linked) {
             getString(R.string.privacy_telemetry_verified)
         } else {
             getString(R.string.privacy_telemetry_unlinked)
         }
+        binding.trustedDeviceValue.showProtected(linked)
         binding.lastUnlockValue.text = telemetryTime(appLockStore.lastUnlockAtMs())
         binding.lastSessionEndValue.text = telemetryTime(appSettings.lastSessionEndAtMs())
+    }
+
+    /** Lime while the protection a status names is on, muted while it isn't. */
+    private fun TextView.showProtected(on: Boolean) {
+        setTextColor(getColor(if (on) R.color.v_accent else R.color.v_text_muted))
     }
 
     /** A recorded time: today's as a time of day, older ones as their date. */

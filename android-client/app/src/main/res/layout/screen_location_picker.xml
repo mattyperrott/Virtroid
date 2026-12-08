@@ -5,31 +5,21 @@
     android:id="@+id/locationPickerRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/v_bg">
+    android:background="@drawable/bg_sheet">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="108dp"
-            android:paddingStart="24dp"
-            android:paddingEnd="24dp"
-            android:paddingTop="38dp"
-            android:paddingBottom="14dp">
+        <FrameLayout style="@style/VirtroidTopBar">
 
             <ImageButton
                 android:id="@+id/locationBackButton"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                style="@style/VirtroidTopBarButton"
                 android:layout_gravity="start|center_vertical"
-                android:background="@drawable/bg_surface_circle"
                 android:contentDescription="@string/controls_back"
-                android:padding="16dp"
-                android:src="@drawable/ic_arrow_back"
-                app:tint="@color/v_text_primary" />
+                android:src="@drawable/ic_arrow_back" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -39,32 +29,21 @@
                 android:orientation="vertical">
 
                 <TextView
+                    style="@style/VirtroidText.NavTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/location_picker_title"
-                    android:textColor="@color/v_text_primary"
-                    android:textSize="22sp"
-                    android:textStyle="bold"
-                    android:fontFamily="sans"
-                    android:includeFontPadding="false" />
+                    android:text="@string/location_picker_title" />
 
                 <TextView
+                    style="@style/VirtroidText.NavSubtitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/location_picker_subtitle"
-                    android:textColor="@color/v_text_muted"
-                    android:textSize="15sp"
-                    android:textStyle="bold"
-                    android:fontFamily="sans"
-                    android:includeFontPadding="false"
-                    android:layout_marginTop="10dp" />
+                    android:layout_marginTop="4dp" />
             </LinearLayout>
         </FrameLayout>
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="@color/v_border" />
+        <View style="@style/VirtroidTopBarDivider" />
 
         <ScrollView
             android:layout_width="match_parent"

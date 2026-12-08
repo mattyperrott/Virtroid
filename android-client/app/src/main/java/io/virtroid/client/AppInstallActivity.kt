@@ -73,6 +73,8 @@ class AppInstallActivity : AppCompatActivity() {
         enableSecureWindow()
         binding = ScreenAppInstallBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        // A floating sheet: its rounded corners clip what it holds.
+        binding.appInstallRoot.clipToOutline = true
         binding.appsCard.clipToOutline = true
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
@@ -327,7 +329,7 @@ class AppInstallActivity : AppCompatActivity() {
 
         val iconShell = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
-            background = ContextCompat.getDrawable(context, R.drawable.bg_surface_light_24)
+            background = ContextCompat.getDrawable(context, R.drawable.bg_icon_tile)
         }
         val iconPlaceholder = TextView(this).apply {
             layoutParams = FrameLayout.LayoutParams(

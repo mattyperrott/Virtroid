@@ -74,6 +74,8 @@ class WelcomeNetworkView @JvmOverloads constructor(
     private val vaultMeasure = PathMeasure()
     private var connectionDashes: Array<DashPathEffect> = emptyArray()
     private val nodeRect = RectF()
+    // Tiles rounded like the app's buttons and icon tiles.
+    private val nodeCorner = resources.getDimension(R.dimen.radius_medium)
     private val iconRect = RectF()
     private val packetPosition = FloatArray(2)
 
@@ -243,15 +245,15 @@ class WelcomeNetworkView @JvmOverloads constructor(
             strokePaint.color = accent
             strokePaint.alpha = (22 + pulse * 28).toInt()
             strokePaint.strokeWidth = dp(10f)
-            canvas.drawRect(nodeRect, strokePaint)
+            canvas.drawRoundRect(nodeRect, nodeCorner, nodeCorner, strokePaint)
         }
 
         fillPaint.color = withAlpha(surface, 236)
-        canvas.drawRect(nodeRect, fillPaint)
+        canvas.drawRoundRect(nodeRect, nodeCorner, nodeCorner, fillPaint)
         strokePaint.color = if (emphasized) accent else accentShadow
         strokePaint.alpha = if (emphasized) 150 else 100
         strokePaint.strokeWidth = dp(1f)
-        canvas.drawRect(nodeRect, strokePaint)
+        canvas.drawRoundRect(nodeRect, nodeCorner, nodeCorner, strokePaint)
 
         drawNodeIcon(canvas, node.kind, cx, cy, emphasized)
         canvas.drawText(label, cx, cy + half + dp(23f), labelPaint)

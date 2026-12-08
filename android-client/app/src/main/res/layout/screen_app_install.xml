@@ -5,7 +5,7 @@
     android:id="@+id/appInstallRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/v_bg">
+    android:background="@drawable/bg_sheet">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -14,23 +14,14 @@
 
         <FrameLayout
             android:id="@+id/top_app_bar"
-            android:layout_width="match_parent"
-            android:layout_height="108dp"
-            android:paddingStart="24dp"
-            android:paddingEnd="24dp"
-            android:paddingTop="38dp"
-            android:paddingBottom="14dp">
+            style="@style/VirtroidTopBar">
 
             <ImageButton
                 android:id="@+id/button_back"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                style="@style/VirtroidTopBarButton"
                 android:layout_gravity="start|center_vertical"
-                android:background="@drawable/bg_surface_circle"
                 android:contentDescription="@string/controls_back"
-                android:padding="16dp"
-                android:src="@drawable/ic_arrow_back"
-                app:tint="@color/v_text_primary" />
+                android:src="@drawable/ic_arrow_back" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -41,33 +32,22 @@
 
                 <TextView
                     android:id="@+id/app_install_title"
+                    style="@style/VirtroidText.NavTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/app_install_title"
-                    android:textColor="@color/v_text_primary"
-                    android:textSize="22sp"
-                    android:textStyle="bold"
-                    android:fontFamily="sans"
-                    android:includeFontPadding="false" />
+                    android:text="@string/app_install_title" />
 
                 <TextView
                     android:id="@+id/app_install_subtitle"
+                    style="@style/VirtroidText.NavSubtitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/app_install_subtitle"
-                    android:textColor="@color/v_text_muted"
-                    android:textSize="15sp"
-                    android:textStyle="bold"
-                    android:fontFamily="sans"
-                    android:includeFontPadding="false"
-                    android:layout_marginTop="10dp" />
+                    android:layout_marginTop="4dp" />
             </LinearLayout>
         </FrameLayout>
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="@color/v_border" />
+        <View style="@style/VirtroidTopBarDivider" />
 
         <ScrollView
             android:id="@+id/app_install_scroll"
@@ -227,7 +207,7 @@
                         android:layout_height="52dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:background="@drawable/bg_surface2_24"
+                        android:background="@drawable/bg_list_band"
                         android:paddingStart="22dp"
                         android:paddingEnd="22dp">
 

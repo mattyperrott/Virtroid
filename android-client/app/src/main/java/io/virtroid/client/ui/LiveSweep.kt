@@ -9,7 +9,9 @@ import android.graphics.ColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.view.View
@@ -33,6 +35,10 @@ class LiveSweep private constructor(context: Context) : Drawable() {
         style = Paint.Style.STROKE
         strokeWidth = 2f * context.resources.displayMetrics.density
     }
+    // The card's own corners, which the band and edge keep to.
+    private val corner = context.resources.getDimension(R.dimen.radius_large)
+    private val shape = Path()
+    private val box = RectF()
     private val crossing = PathInterpolator(0.4f, 0f, 0.2f, 1f)
     private val bandAt = Matrix()
     private var bandFor = 0
@@ -58,13 +64,19 @@ class LiveSweep private constructor(context: Context) : Drawable() {
             val slant = area.height() * 0.35f
             bandAt.setTranslate(area.left - width - slant + (area.width() + width * 2f + slant) * crossed, 0f)
             band.shader.setLocalMatrix(bandAt)
-            canvas.withClip(area) { drawRect(area, band) }
+            box.set(area)
+            shape.rewind()
+            shape.addRoundRect(box, corner, corner, Path.Direction.CW)
+            canvas.withClip(shape) { drawRect(area, band) }
         }
         // Lit as the band reaches the middle, then fading.
         val lit = if (progress < LIT_AT) progress / LIT_AT else 1f - (progress - LIT_AT) / (1f - LIT_AT)
         edge.alpha = (EDGE_ALPHA * lit.coerceIn(0f, 1f)).toInt()
         val inset = edge.strokeWidth / 2f
-        canvas.drawRect(area.left + inset, area.top + inset, area.right - inset, area.bottom - inset, edge)
+        canvas.drawRoundRect(
+            area.left + inset, area.top + inset, area.right - inset, area.bottom - inset,
+            corner - inset, corner - inset, edge,
+        )
     }
 
     override fun setAlpha(alpha: Int) = Unit

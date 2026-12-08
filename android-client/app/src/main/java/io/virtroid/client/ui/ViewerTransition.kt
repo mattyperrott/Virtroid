@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.RectF
 import android.os.Build
@@ -181,6 +182,10 @@ object ViewerTransition {
             private set
         protected val full = RectF()
         protected val rect = RectF()
+        // The moving rectangle's corners: a card's at the card, none at full screen.
+        protected val cardCorner = activity.resources.getDimension(R.dimen.radius_large)
+        protected var corner = 0f
+        private val shape = Path()
         protected val surface = activity.getColor(R.color.v_surface)
         private val border = Paint().apply {
             color = activity.getColor(R.color.v_border)
@@ -242,17 +247,24 @@ object ViewerTransition {
         /** 0 until [start], 1 from [end] on. */
         protected fun over(start: Float, end: Float): Float = ((progress - start) / (end - start)).coerceIn(0f, 1f)
 
+        /** The moving rectangle with its current corners. */
+        protected fun shaped(): Path {
+            shape.rewind()
+            shape.addRoundRect(rect, corner, corner, Path.Direction.CW)
+            return shape
+        }
+
         protected fun dim(level: Float): Int = Color.argb((SCRIM * level).toInt(), 0, 0, 0)
 
         protected fun Canvas.drawFill(color: Int, alpha: Float) {
-            withClip(rect) { drawColor(Color.argb((255 * alpha).toInt(), Color.red(color), Color.green(color), Color.blue(color))) }
+            withClip(shaped()) { drawColor(Color.argb((255 * alpha).toInt(), Color.red(color), Color.green(color), Color.blue(color))) }
         }
 
         /** [picture] across the width of the moving rectangle, from its top. */
         protected fun Canvas.drawInRect(picture: Bitmap, alpha: Float) {
             if (alpha <= 0f || picture.width == 0) return
             val scale = rect.width() / picture.width
-            withClip(rect) {
+            withClip(shaped()) {
                 val layer = if (alpha < 1f) saveLayerAlpha(rect, (255 * alpha).toInt()) else save()
                 translate(rect.left, rect.top)
                 scale(scale, scale)
@@ -263,7 +275,7 @@ object ViewerTransition {
 
         protected fun Canvas.drawBorder(alpha: Float) {
             border.alpha = (borderAlpha * alpha).toInt()
-            drawRect(rect, border)
+            drawRoundRect(rect, corner, corner, border)
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean = true
@@ -289,8 +301,9 @@ object ViewerTransition {
                 return
             }
             between(from, full)
+            corner = cardCorner * (1f - progress)
             canvas.withSave {
-                clipOutRect(rect)
+                clipOutPath(shaped())
                 drawBitmap(list, 0f, 0f, null)
                 drawColor(dim(progress))
             }
@@ -324,12 +337,14 @@ object ViewerTransition {
             if (card == null) {
                 fading = true
                 rect.set(full)
+                corner = 0f
                 canvas.drawInRect(viewer, 1f - over(0f, 0.6f))
                 return
             }
             between(full, card)
+            corner = cardCorner * progress
             canvas.withSave {
-                clipOutRect(rect)
+                clipOutPath(shaped())
                 drawColor(dim(1f - progress))
             }
             canvas.drawFill(surface, 1f - over(0.75f, 1f))

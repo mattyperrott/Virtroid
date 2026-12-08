@@ -2,6 +2,7 @@
 <!-- A neutral backing for an icon; the glyph carries the colour. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
+    <corners android:radius="@dimen/radius_medium" />
     <solid
         android:color="@color/v_surface_light" />
     <stroke

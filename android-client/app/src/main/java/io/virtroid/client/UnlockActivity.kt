@@ -196,7 +196,7 @@ class UnlockActivity : AppCompatActivity() {
             Status.ENTER -> if (passphraseOnly) {
                 getString(R.string.unlock_enter_passphrase)
             } else {
-                getString(R.string.lock_pin_field_hint, requiredPinLength)
+                getString(R.string.unlock_enter_passcode)
             }
             Status.CHECKING -> getString(R.string.unlock_subtitle)
             Status.WRONG -> getString(

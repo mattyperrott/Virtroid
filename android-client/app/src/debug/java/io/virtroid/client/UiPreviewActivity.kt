@@ -14,6 +14,7 @@ import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.virtroid.client.databinding.RuntimeCardBinding
+import io.virtroid.client.ui.VirtroidMotion
 
 class UiPreviewActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -126,21 +127,36 @@ class UiPreviewActivity : AppCompatActivity() {
                 runtimeStatOneValue.text = getString(R.string.runtime_stat_load_unknown)
                 runtimeStatTwoValue.text = getString(R.string.runtime_stat_load_unknown)
                 runtimeStatThreeValue.text = getString(R.string.runtime_stat_load_unknown)
+                runtimeProvisioningFrame.isVisible = true
+                runtimeStatsRow.isVisible = true
                 liveRuntimeActionRow.isVisible = true
-                connectRuntimeButton.isVisible = true
-                runtimeActionRow.isVisible = false
+                startRuntimeButton.isVisible = false
+                stopRuntimeButton.isVisible = true
             }.root,
         )
         container.addView(
             RuntimeCardBinding.inflate(inflater, container, false).apply {
                 runtimeTitleText.text = getString(R.string.session_title_fallback)
-                runtimeSubtitleText.text = "Offline"
+                runtimeSubtitleText.text = "Off"
                 runtimeStatusDot.setBackgroundResource(R.drawable.bg_dot_muted)
-                runtimeIcon.setImageResource(R.drawable.ic_fingerprint)
-                runtimeIcon.setColorFilter(getColor(R.color.v_text_muted))
+                runtimeProvisioningFrame.isVisible = false
+                startRuntimeButton.isVisible = true
+                stopRuntimeButton.isVisible = false
+            }.root,
+        )
+        container.addView(
+            RuntimeCardBinding.inflate(inflater, container, false).apply {
+                runtimeTitleText.text = getString(R.string.session_title_fallback)
+                runtimeSubtitleText.text = getString(R.string.runtime_connectivity_starting)
+                runtimeStatusDot.setBackgroundResource(R.drawable.bg_dot_amber)
+                runtimeProvisioningFrame.isVisible = true
                 runtimeStatsRow.isVisible = false
                 liveRuntimeActionRow.isVisible = false
-                runtimeActionRow.isVisible = true
+                runtimeProvisioningLogContainer.isVisible = true
+                startRuntimeButton.isVisible = true
+                stopRuntimeButton.isVisible = false
+                runtimeSettingsButton.isEnabled = false
+                VirtroidMotion.setBusy(startRuntimeButton, true)
             }.root,
         )
     }

@@ -5,6 +5,7 @@
     android:color="@color/pin_key_ripple">
     <item android:id="@android:id/mask">
         <shape android:shape="rectangle">
+            <corners android:radius="@dimen/radius_medium" />
             <solid android:color="@android:color/white" />
         </shape>
     </item>
